@@ -182,7 +182,9 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
     const placeLabel = (e: HTMLElement, pt: ScreenPoint, txt: string, on: boolean) => {
       show(e, on && pt.visible);
       setText(e, txt);
-      e.style.transform = `translate(${Math.round(pt.x)}px, ${Math.round(pt.y)}px)`;
+      // keep the whole label on screen when the camera leans in (it would run off the right edge)
+      const px = Math.max(6, Math.min(pt.x, root.clientWidth - e.offsetWidth - 6));
+      e.style.transform = `translate(${Math.round(px)}px, ${Math.round(pt.y)}px)`;
     };
     const tallyOn = inTable && c.shown.looks > 0;
     placeLabel(honestLbl, x.labels.honest, `${t('chalk.honest')} ${lines.honest.toFixed(1)}`, tallyOn);

@@ -210,5 +210,17 @@ withPage(
     await adv(2);
     s = await snap();
     check(s.phase === 'nightIntro' && s.logLength === 0, `"Sit down again" starts a new run (${s.phase})`);
+
+    // the two reels still end as their scripts say (seeds picked with the rules: see src/reels.ts)
+    for (const [name, last, expect] of [
+      ['case', 699, (st) => st.log[1] && st.log[1].stamp === 'rigged' && st.log[1].rigged && st.log[1].usedTool && st.fingers === 5],
+      ['stamp', 429, (st) => st.log[1] && st.log[1].stamp === 'fair' && st.log[1].rigged && st.log[1].looks === 14 && st.fingers === 4],
+    ]) {
+      await page.goto(page.url().replace(/\?.*/, `?test=1&reel=${name}`));
+      await page.waitForFunction(() => window.__test && window.__test.reel(), null, { timeout: 30000 });
+      await page.evaluate((k) => window.__test.frame(k), last);
+      const st = await page.evaluate(() => window.__test.state());
+      check(!!expect(st), `the "${name}" reel ends as scripted (${JSON.stringify(st.log[1] ?? null)}, fingers ${st.fingers})`);
+    }
   },
 );

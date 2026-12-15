@@ -2,6 +2,7 @@ import {
   createAudio,
   createInput,
   createLoop,
+  createReelPlayer,
   createSave,
   createSettings,
   createStrings,
@@ -10,6 +11,8 @@ import {
   makeRng,
   mountPauseMenu,
   seedFrom,
+  selectReel,
+  type ReelInfo,
   type Settings,
   type StringTable,
 } from '@short/kit';
@@ -18,6 +21,7 @@ import { NIGHTS, cloneRun, newRun, playNight, PLAYERS, type PlayerId, type RunSt
 import { earned, type AchievementId } from './game/achievements';
 import { saveSpec, type SaveData } from './game/save';
 import { DEMO_LAST_NIGHT, demoOver } from './game/demo';
+import { REELS, reelRun } from './reels';
 import { createController, step, TIMING, type Controller, type CtlEvent, type Intent } from './game/controller';
 import { makeHands, median, playTimed, type Style } from './game/drive';
 import { createRoom } from './view/room';
@@ -31,6 +35,8 @@ import { createSoundscape, defineSounds } from './view/sound';
 const params = new URLSearchParams(location.search);
 const testMode = params.has('test');
 const seedParam = params.has('seed') ? Number(params.get('seed')) >>> 0 : null;
+/** ?reel=<name> plays a reel from src/reels.ts (with test=1, frame by frame for tools/reel.cjs). */
+const reel = selectReel(REELS, location.search);
 /** The demo cut: built with VITE_DEMO=1, or ?demo=1. */
 const demo = (import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_DEMO === '1' || params.get('demo') === '1';
 const nightParam = params.has('night') ? Math.max(1, Math.min(NIGHTS.length, Number(params.get('night')) | 0)) : null;
@@ -86,11 +92,13 @@ let saving: Promise<void> = Promise.resolve();
 let dirty = false;
 function persist(): void {
   dirty = false;
+  if (reel) return; // a reel never touches the player's save
   const data: SaveData = { run: cloneRun(ctl.run), seenReveal: ctl.seenReveal, liveOdds, liveOddsUsed };
   saving = saving.then(() => store.save(data)).catch((e) => console.warn('save failed', e));
 }
 
 function checkAchievements(): void {
+  if (reel) return;
   for (const a of earned(ctl.run, { liveOddsUsed })) {
     if (unlocked.has(a)) continue;
     unlocked.add(a);
@@ -243,6 +251,7 @@ const menu = mountPauseMenu({
   audio,
   input,
   extra: [liveRow, newRow],
+  button: !reel,
   onPause: (p) => {
     paused = p;
     dom.stampFair = dom.stampRigged = false;
@@ -253,6 +262,14 @@ const menu = mountPauseMenu({
     latch.watch = latch.stamp = true;
   },
 });
+
+/* A reel replays its scripted input from the first step; the HUD shows unless the reel says not to,
+   but never the input prompt. */
+const player = reel ? createReelPlayer({ name: reel.name, reel: reel.reel, hz: 60, advance: (n) => loop.advance(n), draw }) : null;
+if (reel) {
+  uiRoot.classList.add('reel');
+  if (!reel.reel.hud) uiRoot.style.display = 'none';
+}
 
 // ---- the test hook. Everything it returns is serialisable.
 const hook = {
@@ -347,6 +364,14 @@ const hook = {
   settings(): Settings {
     return settings.get();
   },
+  /** Reel mode (?reel=<name>&test=1): advance to capture frame i, draw it, resolve once it is on screen. */
+  frame(i: number): Promise<void> {
+    if (!player) throw new Error('not in reel mode: open with ?reel=<name>&test=1');
+    return player.frame(i);
+  },
+  reel(): ReelInfo | null {
+    return player ? player.info : null;
+  },
   /** RGBA of one canvas pixel, measured from the bottom-left corner in canvas pixels. */
   pixel(x: number, y: number): number[] {
     draw();
@@ -360,6 +385,13 @@ const hook = {
 
 // ---- boot
 async function boot(): Promise<void> {
+  if (reel) {
+    begin(reelRun(reel.reel), false);
+    if (reel.reel.input) input.play(reel.reel.input);
+    draw();
+    if (!testMode) loop.start();
+    return;
+  }
   const { data } = await store.load();
   liveOdds = data.liveOdds;
   liveOddsUsed = data.liveOddsUsed;
