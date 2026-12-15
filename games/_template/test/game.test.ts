@@ -13,4 +13,13 @@ describe('template rules', () => {
     expect(a.angle).toBeCloseTo(a.speed * 10, 9);
     expect(newGame(makeRng(8)).speed).not.toBe(a.speed);
   });
+
+  it('reads input only through the Actions object', () => {
+    const a = newGame(makeRng(7));
+    for (let i = 0; i < 60; i++) update(a, 1 / 60, { spin: true, tap: i === 0, tilt: 1 });
+    expect(a.angle).toBeCloseTo(a.speed * 3, 9);
+    expect(a.boosted).toBeCloseTo(1, 9);
+    expect(a.taps).toBe(1);
+    expect(a.tilt).toBeGreaterThan(0.5);
+  });
 });
