@@ -21,6 +21,7 @@ npm run provenance               # content check; add `-- --release` for the rel
 npm run spikes                   # design checks: balance numbers, water solver, GPU solver vs reference (needs python3 + numpy)
 npm run demo -- <name>           # one self-contained demos/<name>.html the owner can double-click (Session A adds this first; docs/demo-sprint.md, section 5)
 npm run spike -w games/<name>    # a slice's own design-check script, where its spec names one
+node tools/ownership.mjs         # fails if your branch changes files outside one session's area (also runs on every pull request)
 ```
 
 ## Who owns what
@@ -40,7 +41,8 @@ npm run spike -w games/<name>    # a slice's own design-check script, where its 
 | Checks and the digest | `qa/` | Q |
 | Shared by all | In `demos/`, `reports/` and `docs/questions/`, each session owns the one file named for its game or letter | all |
 
-Edit only what you own. If you need a change elsewhere, open an issue or a PR that touches nothing
+Edit only what you own. `tools/ownership.mjs` enforces it on every pull request: one pull request,
+one session's files. If you need a change elsewhere, open an issue or a PR that touches nothing
 else and say why; do not work around a missing kit feature by copying kit code into a game. If the
 kit lacks something you need today, write the smallest stand-in under `games/<name>/src/standin/`
 behind the interface given in `docs/tech.md`, and delete it when the kit version lands.
@@ -83,7 +85,9 @@ behind the interface given in `docs/tech.md`, and delete it when the kit version
 
 ## Working agreements
 
-- Branch as `<session letter>/<topic>` (for example `b/night-flow`). Open a pull request; merge it
+- Branch as `<session letter>/<topic>` (for example `b/night-flow`). If your environment only lets
+  you push to branches that start with `claude/`, use `claude/<letter>-<topic>`. Never push to
+  main directly and never force-push. Open a pull request; merge it
   yourself when `npm run check` and CI are green and the diff touches only directories you own.
   Anything else waits for the owner.
 - Small commits with plain messages. Keep Claude credited on every commit (author, or a

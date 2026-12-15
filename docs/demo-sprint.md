@@ -72,8 +72,14 @@ These add to `CLAUDE.md`. Every kickoff prompt in section 7 points here.
    usage limit can stop any session in the middle of a step, with no warning. Work that is not
    pushed is the only work at risk. The limit resets at 5:00 PM Pacific; a session that was cut off
    can be told to continue after that.
-3. **Stay in your folder.** The ownership table in `CLAUDE.md` lists every session. In `demos/`,
-   `reports/` and `docs/questions/` you own exactly one file: yours.
+3. **Stay in your folder, and no file has two writers.** The ownership table in `CLAUDE.md`
+   lists every session. In `demos/`, `reports/` and `docs/questions/` you own exactly one file:
+   yours. Do not add to shared files such as `spikes/README.md`. To tell another session
+   something, write it in your own questions file under a heading that names them ("For Session
+   A"); every session reads all of `docs/questions/` and its own game's `qa/reports/<game>.md`
+   between milestones. `node tools/ownership.mjs` checks this before you open a pull request,
+   and runs on every pull request: it fails when the changes belong to more than one session, or
+   touch a file only the owner may change.
 4. **No new dependencies tonight.** You have TypeScript, Vite, Vitest, three.js, `@short/kit`, and
    for the water games `@short/water`. Only Session A changes root files and `package-lock.json`.
    If you think you need a package, write it in your questions file and build without it.
@@ -99,7 +105,7 @@ These add to `CLAUDE.md`. Every kickoff prompt in section 7 points here.
     (`npm run typecheck -w games/<game>`, `npx vitest run games/<game>`, `npm run build -w
     games/<game>`, `npm run smoke -w games/<game>`). Run the full `npm run check` before each
     merge. If main is red because of someone else's folder, do not fix their folder: write one line
-    in `qa/inbox.md` and carry on from your branch.
+    under "For Session Q" in your questions file and carry on from your branch.
 11. **Your numbers come from your own script.** Each slice spec names a design-check script under
     `spikes/<game>-*/`. Write it first (Python with NumPy, or Node), commit its JSON output and a
     short `REPORT.md` beside it, add `"spike"` to your game's `package.json` scripts so
@@ -154,15 +160,16 @@ Q is the owner's eyes for the evening. It builds nothing and judges everything.
 - **Per game:** `qa/reports/<game>.md`, rewritten each pass: status against each milestone; what
   you ran and its result; what you saw in the screenshots; the three most important problems, each
   with a way to reproduce it; and what a person must still check (feel, sound, real frame rate).
-- **For sessions:** when you find a defect, append one line to `qa/inbox.md` (game, branch, how to
-  reproduce, severity). Sessions read it between milestones.
+- **For sessions:** defects go in that game's own report, most severe first, each with the branch
+  and a way to reproduce it. Sessions read their game's report between milestones. There is no
+  shared inbox: a file several sessions append to is a merge conflict waiting to happen.
 - **For the owner:** `qa/TONIGHT.md`, one page, rewritten each pass. A table of every game:
   milestone reached, where the demo file is, minutes of play it offers, your verdict against the
   brief's gate as far as a script can judge it, and the top problem. Above the table, an ordered
   list: "play these first", with one reason each. Below it: every open owner question from
   `docs/questions/*.md`, grouped by game, with each session's default.
 - **Also watch main.** After every merge, run the full `npm run check` on main. If it is red, say
-  so at the top of `qa/TONIGHT.md` and in `qa/inbox.md`, naming the merge.
+  so at the top of `qa/TONIGHT.md`, naming the merge, and in that game's report.
 - **Be exact about what you could not judge.** Headless tests run on software rendering with no
   sound. Never report a frame rate, and never say something feels good.
 
@@ -262,7 +269,7 @@ CLAUDE.md, HANDOFF.md, then docs/demo-sprint.md in full; section 6 is your job. 
 docs/games/ so you know each milestone's "done when" list. You own qa/ and edit nothing else.
 First run `npm ci && npm run check` on main.
 Then loop until told to stop: review every branch and merge as section 6 describes, keep
-qa/reports/<game>.md, qa/inbox.md and qa/TONIGHT.md current, and push after every pass. Use
+qa/reports/<game>.md and qa/TONIGHT.md current, and push after every pass. Use
 subagents to review several games at once. Be exact about what a headless run cannot judge. Do not
 edit other sessions' code, and do not publish, deploy or spend anything.
 ```

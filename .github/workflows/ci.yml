@@ -29,3 +29,19 @@ jobs:
           python-version: '3.13'
       - name: Design checks (balance numbers, water solver, GPU solver against the reference)
         run: pip install numpy && npm run spikes
+
+  # One pull request, one owner: fails when a pull request changes files from more than one
+  # session's area, or a file only the owner may change (CLAUDE.md, "Who owns what").
+  ownership:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/ownership.mjs --self-test
+      - run: node tools/ownership.mjs "origin/${{ github.base_ref }}"
