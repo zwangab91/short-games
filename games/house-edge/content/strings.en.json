@@ -248,6 +248,31 @@
     "by": "ai-draft",
     "note": "Achievement description."
   },
+  "demo.end.kicker": {
+    "text": "End of the demo",
+    "by": "ai-draft",
+    "note": "Demo cut only (VITE_DEMO=1), after Night 3."
+  },
+  "demo.end.title": {
+    "text": "The House will send for you again.",
+    "by": "ai-draft",
+    "note": "Demo cut only."
+  },
+  "demo.end.body": {
+    "text": "{n} more nights wait in the full game: the wheel, slots and shells, an informant, and the last audit.",
+    "by": "ai-draft",
+    "note": "Demo cut only. {n} is the number of nights after the demo."
+  },
+  "demo.end.wishlist": {
+    "text": "Wishlist the full game",
+    "by": "ai-draft",
+    "note": "Demo cut only. Opens the store page."
+  },
+  "demo.end.again": {
+    "text": "Sit down again",
+    "by": "ai-draft",
+    "note": "Demo cut only. Starts a new run."
+  },
   "done.again": {
     "text": "Sit down again",
     "by": "ai-draft"

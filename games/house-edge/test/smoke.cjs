@@ -195,5 +195,20 @@ withPage(
     check(s.phase === 'done' && /debt is paid/i.test(endText) && /Tables \d+/.test(endText), `Night 8 ends on an ending card (${endText.replace(/\s+/g, ' ').slice(0, 90)})`);
     check(s.achievements.includes('CAMPAIGN_DONE'), `finishing unlocks the campaign achievement (${s.achievements.join(', ')})`);
     await page.screenshot({ path: out('ending.png') });
+
+    // the demo cut (?demo=1, as a VITE_DEMO=1 build): Night 3 cleared shows the wishlist card and goes no further
+    await page.goto(page.url().replace(/\?.*/, '?test=1&seed=5&night=3&demo=1'));
+    await page.waitForFunction(() => window.__test && window.__test.snapshot().mode === 'play', null, { timeout: 30000 });
+    for (let i = 0; i < 12 && (await snap()).phase !== 'nightCleared'; i++) await page.evaluate((k) => window.__test.play('careful', k), i + 1);
+    await adv(40);
+    await page.keyboard.press('Enter');
+    await adv(5);
+    s = await snap();
+    const demoText = await page.evaluate(() => document.querySelector('.card')?.innerText ?? '');
+    check(s.demoOver && s.phase === 'nightCleared' && s.night === 3 && /Wishlist/.test(demoText), `the demo stops after Night 3 on the wishlist card (${s.phase}, night ${s.night})`);
+    await page.click('.card .card-btn.ghost');
+    await adv(2);
+    s = await snap();
+    check(s.phase === 'nightIntro' && s.logLength === 0, `"Sit down again" starts a new run (${s.phase})`);
   },
 );

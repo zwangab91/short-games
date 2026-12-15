@@ -17,6 +17,7 @@ import table from '../content/strings.en.json';
 import { NIGHTS, cloneRun, newRun, playNight, PLAYERS, type PlayerId, type RunState, type Verdict } from './rules';
 import { earned, type AchievementId } from './game/achievements';
 import { saveSpec, type SaveData } from './game/save';
+import { DEMO_LAST_NIGHT, demoOver } from './game/demo';
 import { createController, step, TIMING, type Controller, type CtlEvent, type Intent } from './game/controller';
 import { makeHands, median, playTimed, type Style } from './game/drive';
 import { createRoom } from './view/room';
@@ -30,6 +31,8 @@ import { createSoundscape, defineSounds } from './view/sound';
 const params = new URLSearchParams(location.search);
 const testMode = params.has('test');
 const seedParam = params.has('seed') ? Number(params.get('seed')) >>> 0 : null;
+/** The demo cut: built with VITE_DEMO=1, or ?demo=1. */
+const demo = (import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_DEMO === '1' || params.get('demo') === '1';
 const nightParam = params.has('night') ? Math.max(1, Math.min(NIGHTS.length, Number(params.get('night')) | 0)) : null;
 
 const platform = getPlatform({ game: 'house-edge' });
@@ -116,8 +119,11 @@ const hud = createHud(uiRoot, t, {
   tool: () => (pendingTool = true),
   next: () => {
     if (ctl.run.phase === 'done') return startNew();
+    if (demo && demoOver(ctl.run)) return;
     pendingNext = true;
   },
+  wishlist: () => platform.openStorePage(),
+  again: () => startNew(),
 });
 
 window.addEventListener('resize', () => room.resize());
@@ -139,7 +145,7 @@ function readIntent(): Intent {
     tool: input.pressed('tool') || pendingTool,
     choose: input.pressed('fair') ? 'fair' : input.pressed('rigged') ? 'rigged' : null,
     stampHeld: dom.stampFair ? 'fair' : dom.stampRigged ? 'rigged' : stampDown && !latch.stamp ? 'chosen' : null,
-    next: input.pressed('next') || pendingNext,
+    next: (input.pressed('next') || pendingNext) && !(demo && demoOver(ctl.run)),
   };
   pendingTool = false;
   pendingNext = false;
@@ -182,7 +188,7 @@ function draw(): void {
     reduceFlashing: settings.get().reduceFlashing,
     dt: testMode ? 1 : dt,
   });
-  hud.update(ctl, { device: lastDevice, liveOdds, labels: room.labels() });
+  hud.update(ctl, { device: lastDevice, liveOdds, labels: room.labels(), demoOver: demo && demoOver(s) });
   sound.room(mode !== 'title', s.wick / budget, s.wick > 0);
 }
 
@@ -283,6 +289,8 @@ const hook = {
       liveOdds,
       liveOddsUsed,
       paused,
+      demo,
+      demoOver: demo && demoOver(s),
       achievements: [...unlocked],
     };
   },
@@ -356,7 +364,8 @@ async function boot(): Promise<void> {
   liveOdds = data.liveOdds;
   liveOddsUsed = data.liveOddsUsed;
   labelRows();
-  const saved = data.run && data.run.phase !== 'done' ? data.run : null;
+  // the demo never continues a run from beyond its last night (a save from the full game)
+  const saved = data.run && data.run.phase !== 'done' && !(demo && data.run.night > DEMO_LAST_NIGHT) ? data.run : null;
   if (testMode) {
     if (seedParam !== null || !saved) startNew();
     else begin(saved, data.seenReveal);

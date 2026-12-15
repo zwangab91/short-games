@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { makeRng, seedFrom } from '@short/kit';
 import { apply, cloneRun, decide, isRigged, NIGHTS, newRun, type PlayerId, type RunState } from '../src/rules';
 import { ACHIEVEMENTS, QUIET_NIGHT, earned, type AchievementId } from '../src/game/achievements';
+import { DEMO_LAST_NIGHT, NIGHTS_AFTER_DEMO, demoOver } from '../src/game/demo';
 
 interface Played {
   final: RunState;
@@ -122,5 +123,21 @@ describe('achievement wording', () => {
     }
     expect(table['ach.QUIET_NIGHT_CLEAN.desc']!.text).toContain(`Night ${QUIET_NIGHT}`);
     expect(Object.keys(table).filter((k) => k.startsWith('ach.')).length).toBe(ACHIEVEMENTS.length * 2);
+  });
+});
+
+describe('demo cut', () => {
+  it('ends when Night 3 is cleared, not before', () => {
+    expect(DEMO_LAST_NIGHT).toBe(3);
+    expect(NIGHTS_AFTER_DEMO).toBe(NIGHTS.length - 3);
+    const s = newRun(2, { night: DEMO_LAST_NIGHT });
+    expect(demoOver(s)).toBe(false);
+    while (s.phase !== 'nightCleared') {
+      expect(demoOver(s)).toBe(false);
+      apply(s, s.phase === 'case' ? { type: 'stamp', verdict: isRigged(s) ? 'rigged' : 'fair' } : { type: 'next' });
+    }
+    expect(demoOver(s)).toBe(true);
+    expect(demoOver(newRun(2, { night: DEMO_LAST_NIGHT + 1 }))).toBe(true);
+    expect(demoOver(newRun(2, { night: 2 }))).toBe(false);
   });
 });
