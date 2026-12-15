@@ -28,11 +28,11 @@
     245
    ],
    "impact": [
-    120,
-    420
+    180,
+    630
    ],
    "aim": [
-    600
+    260
    ]
   }
  },
@@ -131,8 +131,8 @@
   ]
  ],
  "buyer": {
-  "runs": 13,
-  "finishedOn": 13,
+  "runs": 12,
+  "finishedOn": 12,
   "longestWait": 1,
   "purchases": [
    {
@@ -155,27 +155,27 @@
    },
    {
     "run": 7,
-    "family": "impact",
-    "level": 1,
-    "cost": 120
-   },
-   {
-    "run": 10,
     "family": "aim",
     "level": 1,
-    "cost": 600
+    "cost": 260
    },
    {
-    "run": 12,
+    "run": 8,
+    "family": "impact",
+    "level": 1,
+    "cost": 180
+   },
+   {
+    "run": 11,
     "family": "impact",
     "level": 2,
-    "cost": 420
+    "cost": 630
    }
   ],
   "flagRuns": [
    4,
    7,
-   13
+   12
   ]
  }
 }

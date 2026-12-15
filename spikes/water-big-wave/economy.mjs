@@ -36,8 +36,10 @@ const out = {
 };
 writeFileSync(root + `games/big-wave/content/tuning/${id}.json`, JSON.stringify(out, null, 1) + '\n');
 
+const aimRun = buyer.purchases.find((b) => b.family === 'aim')?.run ?? 99;
 const ok = buyer.finishedOn !== null && buyer.finishedOn >= POND_TARGETS.finishRuns[0] && buyer.finishedOn <= POND_TARGETS.finishRuns[1]
-  && buyer.longestWait <= POND_TARGETS.longestWait && (buyer.purchases[0]?.run ?? 99) <= POND_TARGETS.firstPurchaseRun;
+  && buyer.longestWait <= POND_TARGETS.longestWait && (buyer.purchases[0]?.run ?? 99) <= POND_TARGETS.firstPurchaseRun
+  && aimRun <= POND_TARGETS.aimBy && buyer.finishedOn - aimRun >= POND_TARGETS.runsWithAim;
 const cm = (m) => (m * 100).toFixed(1);
 const lines = [];
 lines.push(`# Big Wave tuning: ${id}`, '', `Written by \`spikes/water-big-wave/sweep.mjs\` and \`economy.mjs\` on ${new Date().toISOString().slice(0, 10)}. All run-ups come from WaterRef`,
@@ -57,7 +59,7 @@ buyer.runUps.forEach((u, k) => {
   lines.push(`| ${k + 1} | ${cm(u)} | ${buyer.spray[k]} | ${bought} |`);
 });
 lines.push('', `Finished on run ${buyer.finishedOn}; flags first wetted on runs ${buyer.flagRuns.join(', ')}; longest wait with neither a purchase nor a new best: ${buyer.longestWait} runs.`,
-  `Targets: finish in runs ${POND_TARGETS.finishRuns.join(' to ')}, wait at most ${POND_TARGETS.longestWait}, first purchase after run ${POND_TARGETS.firstPurchaseRun}. **${ok ? 'Met' : 'MISSED'}.**`, '');
+  `Targets: finish in runs ${POND_TARGETS.finishRuns.join(' to ')}, wait at most ${POND_TARGETS.longestWait}, first purchase after run ${POND_TARGETS.firstPurchaseRun}, Aim by run ${POND_TARGETS.aimBy} (bought after run ${aimRun}) with at least ${POND_TARGETS.runsWithAim} runs played with it. **${ok ? 'Met' : 'MISSED'}.**`, '');
 writeFileSync(root + 'spikes/water-big-wave/REPORT.md', lines.join('\n'));
 console.log(lines.slice(-24).join('\n'));
 process.exit(ok ? 0 : 1);

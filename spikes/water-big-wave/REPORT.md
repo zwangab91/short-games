@@ -45,11 +45,11 @@ Flags stand at 8.7, 19.3, 40.0 cm (the last is the finish post).
    245
   ],
   "impact": [
-   120,
-   420
+   180,
+   630
   ],
   "aim": [
-   600
+   260
   ]
  }
 }
@@ -67,13 +67,12 @@ Buys, whenever it can afford it, the next level with the best run-up gain per co
 | 4 | 14.0 | 150 |  |
 | 5 | 14.0 | 70 |  |
 | 6 | 14.0 | 70 | mass 3 (245) |
-| 7 | 27.6 | 298 | impact 1 (120) |
-| 8 | 31.9 | 160 |  |
-| 9 | 31.9 | 160 |  |
-| 10 | 31.9 | 160 | aim 1 (600) |
-| 11 | 51.3 | 257 |  |
-| 12 | 51.3 | 257 | impact 2 (420) |
-| 13 | 53.0 | 265 |  |
+| 7 | 27.6 | 298 | aim 1 (260) |
+| 8 | 38.8 | 194 | impact 1 (180) |
+| 9 | 51.3 | 257 |  |
+| 10 | 51.3 | 257 |  |
+| 11 | 51.3 | 257 | impact 2 (630) |
+| 12 | 53.0 | 265 |  |
 
-Finished on run 13; flags first wetted on runs 4, 7, 13; longest wait with neither a purchase nor a new best: 1 runs.
-Targets: finish in runs 10 to 16, wait at most 3, first purchase after run 1. **Met.**
+Finished on run 12; flags first wetted on runs 4, 7, 12; longest wait with neither a purchase nor a new best: 1 runs.
+Targets: finish in runs 10 to 16, wait at most 3, first purchase after run 1, Aim by run 7 (bought after run 7) with at least 5 runs played with it. **Met.**

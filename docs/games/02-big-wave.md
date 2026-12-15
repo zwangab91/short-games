@@ -91,7 +91,7 @@ Families, in the order they unlock.
 | **Aim** | Free choice of the drop point; later a preview of where the wavefront goes | Distance to shore and the shape of the bed start to matter |
 | **Reflector** | The player draws wall segments, up to a length budget; a helper snaps them to a parabola focused on the drop | Measured gain x1.3 to x1.5 |
 | **Funnel and dredge** | The player raises banks or lowers the bed along a stroke, up to a volume-of-earth budget | Measured gain x1.2 to x1.6; x2.3 with a reflector |
-| **Second and third stones** | More drops in one run, with a timing bar | **Only if the resonance test passes** (below) |
+| **Reflector, second tier** | A longer wall budget and a second parabola, replacing "second and third stones" | The resonance test failed (below) |
 | **Comforts** | Faster fast-forward, slow motion, instant replay, a ghost line of the best run | No effect on the water |
 
 Rules for the shop:
@@ -102,11 +102,12 @@ Rules for the shop:
   is free.
 - Every stage starts with the previous stage's ideas already owned and their sizes reset.
 
-**Resonance is on trial.** The appealing idea is to pump a basin by dropping stones in rhythm with
-its sloshing. The one timing test run so far showed no gain. Before building the family, extend
-`spikes/water-ref/focus.py`: a closed pond, N equal drops spaced at the basin's sloshing period,
-against the same N drops at once. Keep the family only if four timed drops beat four at once by
-x1.5 or more. Otherwise replace it with a second reflector tier.
+**Resonance: tried and cut (15 December 2026).** The idea was to pump a basin by dropping stones
+in rhythm with its sloshing. `spikes/water-ref/focus.py resonance` measured it in a closed channel
+and a closed pond: four drops timed at every spacing from a quarter to two sloshing periods, and on
+a crest at the drop point, reached 0.39 to 0.51 of the run-up of the same four dropped at once
+(`spikes/water-ref/FOCUS-REPORT.md`). The rule set here was x1.5 or better to keep the family, so
+it is replaced with a second reflector tier.
 
 ## 6. The economy comes from the solver
 
@@ -148,8 +149,9 @@ Tuning tables are valid only for the `dt` they were made with (`docs/water-core.
 than 1.5 and a cost growth of about x3.5 per level rather than x1.6, because each Mass level
 roughly doubles the run-up; the exact numbers are in `spikes/water-big-wave/REPORT.md`. The
 pond's pacing targets, scaled to the slice: finish in 10 to 16 runs, first purchase after run
-1, never more than three runs with neither a purchase nor a new best
-(`POND_TARGETS` in `rules/economy.ts`). `test/economy.test.ts` recomputes the economy from the
+1, never more than three runs with neither a purchase nor a new best, and Aim bought by run 7 with
+at least five runs played with it before the post, because the slice exists to show Aim changing
+how the player thinks (`POND_TARGETS` in `rules/economy.ts`). `test/economy.test.ts` recomputes the economy from the
 physics table and fails if the committed numbers differ, and replays the scripted buyer.
 
 ## 7. Look, sound, controls

@@ -156,3 +156,29 @@ by touch, the pond does not yet).
 
 Owner questions with the defaults taken: `docs/questions/C.md` (pond size, stone names, run length,
 Skip).
+
+C2 merged to main on 15 December 2026 as `3eb6b90` (pull request #13), with `npm run check` and CI
+green. `demos/big-wave.html` on main is the pond.
+
+## C3: economy, lake, fjord (started 15 December 2026)
+
+Done so far:
+
+- **The sweep tool, tuning tables and the scripted buyer test** came with C2 for the pond
+  (`spikes/water-big-wave/`, `test/economy.test.ts`); the lake and fjord reuse them.
+- **The resonance trial, with its verdict: cut.** `python3 spikes/water-ref/focus.py resonance`
+  (2.5 minutes) drops four stones into a closed channel and a closed pond, timed to the basin's
+  measured sloshing period (64 to 69 s, within 13% of 2L/sqrt(gh)) at eight spacings and on a crest,
+  against the same four at once. Timed drops reach 0.39 to 0.51 of the run-up of four at once, at
+  every spacing, in both basins, at both sizes; the spec's bar was x1.5. Following the spec's own
+  rule, the "second and third stones" family is replaced with a second reflector tier
+  (`docs/games/02-big-wave.md`, section 5). Table and method: `spikes/water-ref/FOCUS-REPORT.md`.
+  `HANDOFF.md` still lists the resonance idea as unverified; that line is not mine to edit.
+- **Aim comes earlier in the pond.** The question C2 puts to you is whether Aim changes how you
+  think, and with C2's tuning the scripted buyer bought it after run 10 of 13, leaving three runs to
+  find out. Two pacing targets were added (Aim by run 7; at least five runs played with it before
+  the post) and the script re-chose the costs: Mass 20, 70, 245; Impact 180, 630; Aim 260. The
+  scripted buyer now buys Aim after run 7 and finishes on run 12; the smoke test's GPU playthrough
+  matches it run for run (all 12 run-ups identical to the CPU sweep). `demos/big-wave.html` is
+  rewritten with this tuning.
+
