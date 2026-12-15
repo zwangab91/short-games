@@ -3,10 +3,13 @@
    candle alone (docs/games/01-house-edge.md section 7). Reads state; never decides an outcome. */
 import * as THREE from 'three';
 import { chalkLines, type DeviceId } from '../rules';
-import { createLowRes, type LowRes } from '../standin/lowres';
-import { createDevice } from './placeholder-devices';
+import { createScreen, type Screen } from './screen';
+import { createDevice } from './devices';
 import type { DeviceModel } from './types';
 
+
+/** How much larger than built each device stands on the felt (built to fit DEVICE_FRAME). */
+const DEVICE_SCALE: Record<DeviceId, number> = { coin: 1.6, die: 1.45, cards: 1.35, shell: 1.2, wheel: 1, drum: 1.05, slots: 1 };
 
 /** Internal render height at render scale 1 (spec section 8: 540 lines, upscaled with hard pixels). */
 const INTERNAL_HEIGHT = 540;
@@ -43,7 +46,7 @@ export interface ScreenPoint {
 
 export interface Room {
   readonly renderer: THREE.WebGLRenderer;
-  readonly lowres: LowRes;
+  readonly screen: Screen;
   setDevice(id: DeviceId): void;
   frame(f: RoomFrame): void;
   resize(): void;
@@ -82,7 +85,7 @@ const MAX_CHIPS = 400;
 export function createRoom(canvas: HTMLCanvasElement): Room {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  const lowres = createLowRes(renderer, INTERNAL_HEIGHT);
+  const screen = createScreen(renderer, INTERNAL_HEIGHT);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COL.black);
   scene.fog = new THREE.Fog(COL.black, 1.6, 3.2);
@@ -238,6 +241,8 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
     const d: DeviceModel = createDevice(id);
     device = d;
     deviceHolder.add(d.root);
+    // small devices sit larger on the felt so their outcome reads from the chair
+    deviceHolder.scale.setScalar(DEVICE_SCALE[id]);
     d.tool(null, false);
     d.rest(null);
   }
@@ -330,18 +335,17 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
     const lk = new THREE.Vector3(look.x + px * 0.06, look.y + py * 0.03, look.z);
     camera.lookAt(lk);
 
-    lowres.render(scene, camera);
+    screen.render(scene, camera);
   }
 
   function setRenderScale(s: number): void {
-    lowres.maxHeight = Math.max(120, Math.round(INTERNAL_HEIGHT * s));
-    resize();
+    screen.setMaxHeight(Math.max(120, Math.round(INTERNAL_HEIGHT * s)));
   }
 
   function resize(): void {
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
-    lowres.setSize(w, h);
+    screen.setSize(w, h);
     camera.aspect = w / h;
     // keep the table's width in view on tall or narrow screens
     camera.fov = w / h < 1.5 ? 46 * Math.min(1.45, 1.5 / (w / h)) : 46;
@@ -389,7 +393,7 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
   camera.position.copy(seat);
   camera.lookAt(look);
   resize();
-  return { renderer, lowres, setDevice, frame, resize, setRenderScale, pickDevice, pickNdc, labels, pixel };
+  return { renderer, screen, setDevice, frame, resize, setRenderScale, pickDevice, pickNdc, labels, pixel };
 }
 
 function makeChipTexture(): THREE.Texture {
