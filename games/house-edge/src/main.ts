@@ -1,11 +1,25 @@
-import { createLoop, createSave, createStrings, getPlatform, makeRng, seedFrom, type StringTable } from '@short/kit';
+import {
+  createAudio,
+  createInput,
+  createLoop,
+  createSave,
+  createSettings,
+  createStrings,
+  getPlatform,
+  kitStrings,
+  makeRng,
+  mountPauseMenu,
+  seedFrom,
+  type Settings,
+  type StringTable,
+} from '@short/kit';
 import table from '../content/strings.en.json';
 import { NIGHTS, cloneRun, isRunState, newRun, playNight, PLAYERS, type PlayerId, type RunState, type Verdict } from './rules';
 import { createController, step, TIMING, type Controller, type CtlEvent, type Intent } from './game/controller';
 import { makeHands, median, playTimed, type Style } from './game/drive';
-import { createInput } from './standin/input';
 import { createRoom } from './view/room';
 import { createHud, type InputDevice } from './ui/hud';
+import { createSoundscape, defineSounds } from './view/sound';
 
 /* URL switches every game supports:
      ?seed=123   fixed seed for a new run (otherwise picked at start-up, or the saved run continues)
@@ -17,7 +31,9 @@ const seedParam = params.has('seed') ? Number(params.get('seed')) >>> 0 : null;
 const nightParam = params.has('night') ? Math.max(1, Math.min(NIGHTS.length, Number(params.get('night')) | 0)) : null;
 
 const platform = getPlatform({ game: 'house-edge' });
-const t = createStrings(table as StringTable, (key) => console.error('missing string: ' + key));
+// One t() for the game's lines and the kit's pause menu (keys kit.*); the game's table may override a kit line.
+const t = createStrings({ ...kitStrings, ...(table as StringTable) }, (key) => console.error('missing string: ' + key));
+const settings = await createSettings(platform, 'house-edge');
 
 interface SaveData {
   run: RunState | null;
@@ -35,26 +51,32 @@ const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const uiRoot = document.querySelector<HTMLDivElement>('#ui')!;
 const room = createRoom(canvas);
 
-type Action = 'watch' | 'device' | 'next' | 'tool' | 'fair' | 'rigged' | 'stamp' | 'stampFair' | 'stampRigged' | 'pause';
+/* Controls (docs/games/01-house-edge.md section 6). Mouse and touch on the canvas are one action,
+   `point`; it watches only when the press began on the device. The stamps, the tool card and the
+   card buttons are DOM buttons: they set `dom` below. */
+type Action = 'watch' | 'point' | 'next' | 'tool' | 'fair' | 'rigged' | 'stamp';
 const input = createInput<Action>(
   canvas,
   {
     watch: { keys: ['Space'], pad: ['a'] },
-    device: {},
+    point: { mouse: [0], touch: true },
     next: { keys: ['Space', 'Enter', 'NumpadEnter'], pad: ['a'] },
     tool: { keys: ['KeyT'], pad: ['x'] },
     fair: { keys: ['KeyF', 'ArrowLeft'], pad: ['lb', 'left'] },
     rigged: { keys: ['KeyR', 'ArrowRight'], pad: ['rb', 'right'] },
     stamp: { keys: ['Enter', 'NumpadEnter'], pad: ['y'] },
-    stampFair: {},
-    stampRigged: {},
-    pause: { keys: ['Escape'], pad: ['start'] },
   },
   1 / 60,
 );
+const dom = { stampFair: false, stampRigged: false };
+const audio = createAudio();
+defineSounds(audio);
+const sound = createSoundscape(audio);
+let onDevice = false;
 
 let ctl: Controller = createController(newRun(seedParam ?? 1));
-let mode: 'title' | 'play' | 'pause' = 'title';
+let mode: 'title' | 'play' = 'title';
+let paused = false;
 let liveOdds = false;
 let pendingTool = false;
 let pendingNext = false;
@@ -71,6 +93,7 @@ function persist(): void {
 }
 
 function handle(events: CtlEvent[]): void {
+  sound.events(events);
   for (const e of events) {
     if (e.type === 'rules') dirty = true;
     if (e.type === 'phase') {
@@ -82,42 +105,26 @@ function handle(events: CtlEvent[]): void {
 
 // ---- the hud and its buttons
 const hud = createHud(uiRoot, t, {
-  stampDown: (v: Verdict) => input.virtual(v === 'fair' ? 'stampFair' : 'stampRigged', true),
-  stampUp: (v: Verdict) => input.virtual(v === 'fair' ? 'stampFair' : 'stampRigged', false),
+  stampDown: (v: Verdict) => void (v === 'fair' ? (dom.stampFair = true) : (dom.stampRigged = true)),
+  stampUp: (v: Verdict) => void (v === 'fair' ? (dom.stampFair = false) : (dom.stampRigged = false)),
   tool: () => (pendingTool = true),
   next: () => {
     if (ctl.run.phase === 'done') return startNew();
     pendingNext = true;
   },
-  pause: () => openPause(),
 });
 
-// ---- pointer on the device
-let devicePointer: number | null = null;
-canvas.addEventListener('pointerdown', (e) => {
-  if (mode !== 'play') return;
-  if (ctl.run.phase === 'case' && room.pickDevice(e.clientX, e.clientY)) {
-    devicePointer = e.pointerId;
-    canvas.setPointerCapture?.(e.pointerId);
-    input.virtual('device', true);
-  }
-  e.preventDefault();
-});
-const releaseDevice = (e: PointerEvent) => {
-  if (e.pointerId !== devicePointer) return;
-  devicePointer = null;
-  input.virtual('device', false);
-};
-canvas.addEventListener('pointerup', releaseDevice);
-canvas.addEventListener('pointercancel', releaseDevice);
-canvas.addEventListener('lostpointercapture', releaseDevice);
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('resize', () => room.resize());
+room.setRenderScale(settings.get().renderScale);
+settings.onChange((s: Settings) => room.setRenderScale(s.renderScale));
 
 function readIntent(): Intent {
   input.poll();
   lastDevice = input.device;
-  const watchDown = input.down('watch') || input.down('device');
+  // a press on the canvas watches only if it began on the device
+  if (input.pressed('point')) onDevice = ctl.run.phase === 'case' && room.pickNdc(input.pointer.nx, input.pointer.ny);
+  if (!input.down('point')) onDevice = false;
+  const watchDown = input.down('watch') || (input.down('point') && onDevice);
   const stampDown = input.down('stamp');
   if (!watchDown) latch.watch = false;
   if (!stampDown) latch.stamp = false;
@@ -125,22 +132,16 @@ function readIntent(): Intent {
     watch: watchDown && !latch.watch,
     tool: input.pressed('tool') || pendingTool,
     choose: input.pressed('fair') ? 'fair' : input.pressed('rigged') ? 'rigged' : null,
-    stampHeld: input.down('stampFair') ? 'fair' : input.down('stampRigged') ? 'rigged' : stampDown && !latch.stamp ? 'chosen' : null,
+    stampHeld: dom.stampFair ? 'fair' : dom.stampRigged ? 'rigged' : stampDown && !latch.stamp ? 'chosen' : null,
     next: input.pressed('next') || pendingNext,
   };
   pendingTool = false;
   pendingNext = false;
-  if (input.pressed('pause')) openPause();
   return intent;
 }
 
 function update(): void {
-  if (mode === 'pause') {
-    input.poll();
-    if (input.pressed('pause')) closePause();
-    return;
-  }
-  if (mode !== 'play') {
+  if (mode !== 'play' || paused) {
     input.poll();
     return;
   }
@@ -172,9 +173,11 @@ function draw(): void {
     pointer: input.pointer,
     stampCharge: Math.min(1, ctl.charge / TIMING.stampHold),
     time: (now - t0) / 1000,
+    reduceFlashing: settings.get().reduceFlashing,
     dt: testMode ? 1 : dt,
   });
   hud.update(ctl, { device: lastDevice, liveOdds, labels: room.labels() });
+  sound.room(mode !== 'title', s.wick / budget, s.wick > 0);
 }
 
 const loop = createLoop(() => update(), draw);
@@ -191,34 +194,51 @@ function startNew(): void {
   const seed = seedParam ?? ((Date.now() ^ (performance.now() * 1000)) >>> 0);
   begin(newRun(seed, nightParam ? { night: nightParam } : {}), ctl.seenReveal);
 }
-function openPause(): void {
-  if (mode !== 'play') return;
-  mode = 'pause';
-  input.virtual('device', false);
-  input.virtual('stampFair', false);
-  input.virtual('stampRigged', false);
-  hud.showPause({
-    liveOdds,
-    onResume: closePause,
-    onLive: () => {
-      liveOdds = !liveOdds;
-      persist();
-      hud.hidePause();
-      mode = 'play';
-      openPause();
-    },
-    onNew: () => {
-      hud.hidePause();
-      startNew();
-    },
-    onFullscreen: () => void platform.setFullscreen(!document.fullscreenElement),
-  });
+/* The pause and settings menu is the kit's: Escape, the pad's Start, the round button top-right (the way in on
+   a phone), or hiding the page opens it. While it is open the rules stop; drawing goes on. House Edge adds two
+   rows: the live-odds aid (spec section 9) and starting over, which asks twice because it loses the run. */
+const liveRow = { label: '', action: () => toggleLive() };
+let newArmed = false;
+const newRow = { label: '', action: () => askNew() };
+function labelRows(): void {
+  liveRow.label = t(liveOdds ? 'pause.liveOn' : 'pause.liveOff');
+  newRow.label = t(newArmed ? 'pause.newRunSure' : 'pause.newRun');
 }
-function closePause(): void {
-  hud.hidePause();
-  mode = 'play';
-  latch.watch = latch.stamp = true;
+function toggleLive(): void {
+  liveOdds = !liveOdds;
+  labelRows();
+  persist();
 }
+function askNew(): void {
+  if (!newArmed) {
+    newArmed = true;
+    labelRows();
+    return;
+  }
+  newArmed = false;
+  labelRows();
+  menu.close();
+  startNew();
+}
+labelRows();
+const menu = mountPauseMenu({
+  root: document.body,
+  t,
+  settings,
+  platform,
+  audio,
+  input,
+  extra: [liveRow, newRow],
+  onPause: (p) => {
+    paused = p;
+    dom.stampFair = dom.stampRigged = false;
+    onDevice = false;
+    if (p) return;
+    newArmed = false;
+    labelRows();
+    latch.watch = latch.stamp = true;
+  },
+});
 
 // ---- the test hook. Everything it returns is serialisable.
 const hook = {
@@ -253,6 +273,7 @@ const hook = {
       steps: ctl.steps,
       logLength: s.log.length,
       liveOdds,
+      paused,
     };
   },
   state(): RunState {
@@ -297,6 +318,16 @@ const hook = {
   labels() {
     return room.labels();
   },
+  audio() {
+    return audio.stats();
+  },
+  /** The pause menu: open or not, its rows, and which has focus. */
+  menu() {
+    return menu.describe();
+  },
+  settings(): Settings {
+    return settings.get();
+  },
   /** RGBA of one canvas pixel, measured from the bottom-left corner in canvas pixels. */
   pixel(x: number, y: number): number[] {
     draw();
@@ -312,6 +343,7 @@ const hook = {
 async function boot(): Promise<void> {
   const { data } = await store.load();
   liveOdds = data.liveOdds;
+  labelRows();
   const saved = data.run && data.run.phase !== 'done' ? data.run : null;
   if (testMode) {
     if (seedParam !== null || !saved) startNew();

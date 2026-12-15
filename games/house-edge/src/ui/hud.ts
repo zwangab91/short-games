@@ -15,7 +15,6 @@ export interface HudHandlers {
   stampUp(v: Verdict): void;
   tool(): void;
   next(): void;
-  pause(): void;
 }
 
 export interface HudExtras {
@@ -48,8 +47,6 @@ export interface Hud {
   update(c: Controller, x: HudExtras): void;
   showTitle(opts: { canContinue: boolean; night: number; onBegin(): void; onContinue(): void }): void;
   hideTitle(): void;
-  showPause(opts: { liveOdds: boolean; onResume(): void; onLive(): void; onNew(): void; onFullscreen(): void }): void;
-  hidePause(): void;
 }
 
 export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud {
@@ -65,9 +62,6 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
   const wickEl = el('div', 'st-wick', status);
   const fingersEl = el('div', 'st-fingers', status);
   const marksEl = el('div', 'st-marks', status);
-  const pauseBtn = el('button', 'pausebtn', root, '❚❚');
-  pauseBtn.setAttribute('aria-label', t('hud.pause'));
-  pauseBtn.addEventListener('click', () => h.pause());
 
   // ---- tally labels
   const honestLbl = el('div', 'chalk-label honest', root);
@@ -140,11 +134,9 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
   el('div', 'black-line', black, t('cut.finger'));
   const wickOut = el('div', 'wickout', root, t('wick.out'));
 
-  // ---- title and pause
+  // ---- title (the pause menu is the kit's, mounted in main.ts)
   const title = el('div', 'overlay title', root);
-  const pause = el('div', 'overlay pause', root);
   show(title, false);
-  show(pause, false);
 
   let jarKey = '';
   let jarData: Uint8Array | null = null;
@@ -329,27 +321,9 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
     show(title, true);
   }
 
-  function showPause(o: { liveOdds: boolean; onResume(): void; onLive(): void; onNew(): void; onFullscreen(): void }): void {
-    pause.replaceChildren();
-    el('div', 'card-title', pause, t('pause.title'));
-    const r = el('button', 'card-btn', pause, t('pause.resume'));
-    r.addEventListener('click', o.onResume);
-    const l = el('button', 'card-btn ghost', pause, t(o.liveOdds ? 'pause.liveOn' : 'pause.liveOff'));
-    l.addEventListener('click', o.onLive);
-    el('div', 'card-sub', pause, t('pause.liveNote'));
-    const f = el('button', 'card-btn ghost', pause, t('pause.fullscreen'));
-    f.addEventListener('click', o.onFullscreen);
-    const n = el('button', 'card-btn ghost', pause, t('pause.newRun'));
-    n.addEventListener('click', o.onNew);
-    show(pause, true);
-    r.focus();
-  }
-
   return {
     update,
     showTitle,
     hideTitle: () => show(title, false),
-    showPause,
-    hidePause: () => show(pause, false),
   };
 }

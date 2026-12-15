@@ -21,7 +21,7 @@
     "by": "ai-draft"
   },
   "title.controls": {
-    "text": "Mouse, touch, keyboard or gamepad. Escape pauses.",
+    "text": "Mouse, touch, keyboard or gamepad. Escape or Start pauses.",
     "by": "ai-draft"
   },
   "night.label": {
@@ -154,10 +154,6 @@
   },
   "hud.marks": {
     "text": "Marks struck {n}",
-    "by": "ai-draft"
-  },
-  "hud.pause": {
-    "text": "Pause",
     "by": "ai-draft"
   },
   "rate.in": {
@@ -694,14 +690,6 @@
     "text": "The candle dies.",
     "by": "ai-draft"
   },
-  "pause.title": {
-    "text": "Paused",
-    "by": "ai-draft"
-  },
-  "pause.resume": {
-    "text": "Back to the table",
-    "by": "ai-draft"
-  },
   "pause.liveOn": {
     "text": "Live odds: on",
     "by": "ai-draft"
@@ -710,16 +698,12 @@
     "text": "Live odds: off",
     "by": "ai-draft"
   },
-  "pause.liveNote": {
-    "text": "Shows, during a case, how often an honest table would give what you see.",
-    "by": "ai-draft"
-  },
   "pause.newRun": {
     "text": "Start a new debt",
     "by": "ai-draft"
   },
-  "pause.fullscreen": {
-    "text": "Fullscreen",
+  "pause.newRunSure": {
+    "text": "Start over? This run is lost. Choose again to confirm.",
     "by": "ai-draft"
   }
 }

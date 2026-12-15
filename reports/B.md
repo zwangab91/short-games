@@ -59,3 +59,68 @@ phase goes `nightRestart -> case` (no second `nightIntro`).
 - `npm run spike -w games/house-edge` reruns the balance script with `--check`.
 
 **Not verified:** nothing in B1 needs a person; it has no graphics.
+
+## B2: Nights 1 and 2 in the browser (15 Dec 2026, gate G1)
+
+**Play it:** double-click `demos/house-edge.html` (one file, works offline from `file://`), or
+`npm run dev -w games/house-edge`. `?night=2` starts at Night 2; `?seed=N` fixes the run.
+
+**What works.** Both nights from the title screen to the end of Night 2, with mouse, keyboard,
+touch and gamepad (kit input): hold Watch (Space, A, or press and hold on the device) for one round
+every 1.2 s, keep holding past 0.4 s to fast-watch at 9 rounds a second; the chip stack grows against
+the two chalk lines (honest solid, crooked dashed with crosses); the candle burns one wick per look
+and gutters below 15%; the scale (Night 1) and the float test (Night 2) through T, X or the tool
+card; hold a stamp 0.6 s to commit (release early cancels); the reveal shows the truth, then the jar
+runs the table on to 10,000 rounds on a log axis, then the verdict and the generated explanation
+line; a wrong stamp cuts to black and leaves a bandaged stump on the glove; at 0 wick the candle dies
+and you stamp in the dark; at 0 fingers the night restarts with two fingers and new truths. The game
+saves after every rules action and resumes mid-case exactly. Pause is the kit menu (Escape, Start, the
+round button, or hiding the page): volumes, fullscreen, resolution (lowers the 540-line internal
+render), text size, reduce flashing (calms the flame), plus Live odds and New run (asks twice).
+Sound is code-made placeholders through kit audio (chip, tap, thud, cut, tool, room drone, low-candle
+pulse): synthesis in code, not generated audio, and not the owner's foley (question 5).
+
+**Time per case** (`test/timing.test.ts`, scripted hands with no thinking time, 40 seeds per night,
+Nights 1 and 2 through the step-counted controller at the real timing; lower bounds for a person):
+
+| Policy | Cases | Median s/case | Night 1 | Night 2 |
+|---|---|---|---|---|
+| careful, holds Watch (fast rounds) | 240 | 11.6 | 11.4 | 12.1 |
+| careful, taps one round at a time | 240 | 26.2 | 26.5 | 25.1 |
+| hasty, holds Watch | 240 | 8.5 | 8.4 | 8.6 |
+
+**Checked here, by running it:**
+
+- `npm run smoke -w games/house-edge`, desktop 1280x720 with real key and mouse input: the card,
+  one tap of Space is one look, holding goes fast, T does nothing at the first table (no tool there),
+  a click and hold on the device fast-watches, chalk labels sit on their lines, an early stamp release
+  cancels, holding RIGGED stamps, the reveal shows truth, jar and explanation, Enter continues; the
+  pause menu stops the table and resumes the same case; the scale works at table 2; a reload resumes
+  mid-case with the identical state; sound stays locked until the first key and rounds play on the sfx
+  bus; the rest of the night by the careful player, then Night 2 at real timing.
+- The phone check, 863x360 landscape with touch only (Chromium touch emulation): tap the card button,
+  tap and hold the device, every control on screen without overlap, stamp hold and cancel, Continue,
+  the tool card, burn the candle out, stamp in the dark (logged as dark).
+- `npm run smoke:demo -w games/house-edge`: the same desktop and phone checks pass on
+  `demos/house-edge.html` opened from `file://`, save and reload included.
+- Screenshots looked at: `out/case.png`, `out/reveal.png`, `out/phone-case.png`, `out/phone-dark.png`,
+  and the pause menu on desktop and phone.
+
+**What felt wrong** (from driving it and the screenshots; a person should confirm):
+
+1. Cases are fast. A careful player holding Watch decides in about 12 s; the spec's two minutes per
+   case and hour-long campaign rest on deliberation, which scripted hands do not do. Fast-watch at
+   9 rounds a second may make the evidence too cheap in time (it is not cheap in wick). Question 6
+   keeps the spec's timings until a playtest.
+2. The devices are still a brass block with a flipping token coloured by hit: you read the tally, not
+   the coin or the die. Proper coin, die and tool shapes are being built for the next merge.
+3. The room is dark at 540 lines; the chalk labels and the paper slips carry the information. The
+   stack against the lines reads well; the House's man barely reads at all.
+4. The kit's pause menu (system font, grey panel) does not match the candle-lit serif HUD. A
+   game-side style override is possible later without changing the kit.
+5. The first reveal (6.5 s, not skippable) feels long when the stamp was obviously right; later
+   reveals can be skipped after 2 s.
+
+**Not checked here (needs a person or hardware):** real GPU speed (headless runs on SwiftShader), how
+it feels to hold a stamp under pressure, sound on real speakers, a real phone (iPhone and Android, B4),
+a real gamepad.

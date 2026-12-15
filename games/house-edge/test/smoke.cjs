@@ -6,10 +6,14 @@
 const path = require('path');
 const { withPage } = require('../../../tools/smoke-lib.cjs');
 
-const out = (f) => path.join(__dirname, '..', 'out', f);
+// `--file <page>` runs the same checks on the one-file demo (demos/house-edge.html) opened from file://.
+const fileArg = process.argv.indexOf('--file');
+const file = fileArg >= 0 ? path.resolve(process.argv[fileArg + 1]) : null;
+const target = file ? { file } : { dir: path.join(__dirname, '..', 'dist') };
+const out = (f) => path.join(__dirname, '..', 'out', file ? f.replace('.png', '-demo.png') : f);
 
 withPage(
-  { dir: path.join(__dirname, '..', 'dist'), url: '/?test=1&seed=7', screenshot: out('smoke.png') },
+  { ...target, url: '/?test=1&seed=7', screenshot: out('smoke.png') },
   async (page, check) => {
     await page.waitForFunction(() => window.__test && window.__test.snapshot().mode === 'play', null, { timeout: 30000 });
     const snap = () => page.evaluate(() => window.__test.snapshot());
@@ -23,10 +27,14 @@ withPage(
     const title = await page.textContent('.card-title');
     check(/coin/i.test(title || ''), `the night card names the night ("${title}")`);
 
-    // keyboard: Space continues the card, then Space held watches
+    // keyboard: Space continues the card (and unlocks sound), then Space held watches
+    const quiet = await page.evaluate(() => window.__test.audio());
+    check(!quiet.unlocked && quiet.started === 0, `sound is locked and silent before the first key (${quiet.state})`);
     await adv(40);
     await page.keyboard.press('Space');
     await adv(2);
+    const unlocked = await page.waitForFunction(() => window.__test.audio().state === 'running', null, { timeout: 5000 }).then(() => true, () => false);
+    check(unlocked, 'the first key press unlocks sound');
     s = await snap();
     check(s.phase === 'case' && s.caseIndex === 0, `Space continues into the first case (${s.phase})`);
     await page.keyboard.press('Space');
@@ -40,6 +48,8 @@ withPage(
     s = await snap();
     check(s.looks >= 9 && s.looks <= 12, `holding Space switches to fast rounds after 0.4 s, about 9 a second (${s.looks} looks)`);
     const looksAfterKeys = s.looks;
+    const a = await page.evaluate(() => window.__test.audio());
+    check(a.perBus.sfx >= 1 && a.perBus.ambience >= 1, `rounds landing play on the sfx bus and the room drone on ambience (sfx ${a.perBus.sfx}, ambience ${a.perBus.ambience})`);
 
     // the tool is absent at the first table of Night 1 (rule 10)
     await page.keyboard.press('KeyT');
@@ -101,8 +111,30 @@ withPage(
     s = await snap();
     check(s.phase === 'case' && s.caseIndex === 1, `Enter continues to the second table (${s.phase} ${s.caseIndex})`);
 
-    // second table: watch a little, use the scale, then save and reload mid-case
+    // the kit's pause menu: Escape opens it, the rules stop, our two rows are there, Escape resumes
     await page.keyboard.up('Enter');
+    await page.keyboard.press('Escape');
+    await adv(2);
+    let m = await page.evaluate(() => window.__test.menu());
+    const stepsPaused = (await snap()).steps;
+    await adv(60);
+    s = await snap();
+    check(m.open && s.paused && s.steps === stepsPaused && s.looks === 0, `Escape opens the pause menu and the table stops (open ${m.open}, paused ${s.paused}, steps ${stepsPaused}->${s.steps}, looks ${s.looks})`);
+    const liveIdx = m.items.findIndex((i) => /odds/i.test(i.label));
+    check(liveIdx > 0 && m.items.some((i) => i.id === 'master') && m.items.some((i) => i.id === 'renderScale'), 'the menu holds Live odds and the kit settings');
+    await page.click(`.short-pause__item[data-id="extra-0"]`);
+    m = await page.evaluate(() => window.__test.menu());
+    check((await snap()).liveOdds === true && /on/i.test(m.items[liveIdx].label), `Live odds can be turned on from the menu (${m.items[liveIdx].label})`);
+    await page.click(`.short-pause__item[data-id="extra-1"]`);
+    m = await page.evaluate(() => window.__test.menu());
+    check(m.open && (await snap()).caseIndex === 1, `New run asks again before losing the run (${m.items[liveIdx + 1].label})`);
+    await page.click(`.short-pause__item[data-id="extra-0"]`);
+    await page.keyboard.press('Escape');
+    await adv(2);
+    s = await snap();
+    check(!s.paused && !s.liveOdds && s.caseIndex === 1 && s.phase === 'case', 'Escape resumes the same table');
+
+    // second table: watch a little, use the scale, then save and reload mid-case
     await page.keyboard.down('Space');
     await adv(100);
     await page.keyboard.up('Space');

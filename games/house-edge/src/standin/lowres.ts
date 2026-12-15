@@ -7,6 +7,8 @@ import * as THREE from 'three';
 
 export interface LowRes {
   setSize(width: number, height: number): void;
+  /** Largest internal height in pixels (the render-scale setting lowers it). Call setSize after. */
+  maxHeight: number;
   render(scene: THREE.Scene, camera: THREE.Camera): void;
   /** Internal size in pixels. */
   readonly size: { width: number; height: number };
@@ -60,6 +62,7 @@ export function createLowRes(renderer: THREE.WebGLRenderer, internalHeight: numb
   const size = { width: 16, height: 16 };
   const api: LowRes = {
     size,
+    maxHeight: internalHeight,
     get vignette() {
       return mat.uniforms.vignette!.value as number;
     },
@@ -67,7 +70,7 @@ export function createLowRes(renderer: THREE.WebGLRenderer, internalHeight: numb
       mat.uniforms.vignette!.value = v;
     },
     setSize(width, height) {
-      const h = Math.max(1, Math.min(internalHeight, Math.round(height)));
+      const h = Math.max(1, Math.min(api.maxHeight, Math.round(height)));
       const w = Math.max(1, Math.round((h * width) / Math.max(1, height)));
       size.width = w;
       size.height = h;
