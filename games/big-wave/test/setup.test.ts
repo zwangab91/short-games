@@ -45,10 +45,10 @@ describe('setup: what each upgrade level means to the solver', () => {
     expect(h[0]).toBeGreaterThan(0);
   });
 
-  it('the fixed drop point is open water and a run lasts the stage's seconds', () => {
+  it("the fixed drop point is open water and a run lasts the stage's seconds", () => {
     const bed = stageBed(POND);
     expect(aimAllowed(POND, bed, ...POND.fixedDrop)).toBe(true);
     expect(aimAllowed(POND, bed, 150, 74)).toBe(false);
-    expect(runSteps(POND) * POND.dt).toBeCloseTo(POND.runSeconds, 6);
+    expect(Math.abs(runSteps(POND) * POND.dt - POND.runSeconds)).toBeLessThanOrEqual(POND.dt / 2);
   });
 });

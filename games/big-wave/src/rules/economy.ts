@@ -177,38 +177,42 @@ const round = (x: number, step: number) => Math.max(step, Math.round(x / step) *
 
 /**
  * Choose costs and rewards for a stage from its physics table. The reward curve is the spec's
- * (power 1.5, scale 10) with the unit set so that the first run earns a little; costs follow
- * base * 1.6^n per family, and a small search picks the bases and flag bonuses that best meet
- * the pacing targets. Deterministic.
+ * starting formula, spray = round(scale * (runUp / unit) ^ power), with the unit set so that the
+ * first run earns a little; costs are base * growth^n per family. The spec's 1.6 growth and 1.5
+ * power were a starting point: on the pond, earnings rise about x2.6 per Mass level, so a small
+ * search picks the power, the growth, the bases and the flag bonuses that best meet the pacing
+ * targets. Deterministic: the same physics always gives the same economy.
  */
 export function designEconomy(p: Physics, beachStep: number): Economy {
   const first = p.fixed[0]![0]!.runUp;
-  const reward = { unit: round(first / 2, 0.005), power: 1.5, scale: 10 };
   const margin = +(beachStep / 2).toFixed(4);
-  const base: Economy = { reward, flagBonus: [0, 0, 0], costs: { mass: [], impact: [], aim: [] }, margin };
-  const firstEarn = sprayFor(base, first);
+  const levels = { mass: p.fixed.length - 1, impact: p.fixed[0]!.length - 1, aim: 1 };
   let bestE: Economy | null = null;
   let bestLoss = Infinity;
-  const levels = { mass: p.fixed.length - 1, impact: p.fixed[0]!.length - 1, aim: 1 };
-  for (const massBase of [1, 1.5, 2, 3, 4].map((k) => round(firstEarn * k, 5)))
-    for (const impactBase of [1.5, 2.5, 4, 6].map((k) => round(firstEarn * k, 5)))
-      for (const aimCost of [2, 4, 6, 9, 13].map((k) => round(firstEarn * k, 5)))
-        for (const bonus of [2, 4, 8].map((k) => round(firstEarn * k, 5))) {
-          const e: Economy = {
-            reward,
-            margin,
-            flagBonus: [bonus, bonus * 2, 0],
-            costs: {
-              mass: Array.from({ length: levels.mass }, (_, n) => round(massBase * Math.pow(1.6, n), 5)),
-              impact: Array.from({ length: levels.impact }, (_, n) => round(impactBase * Math.pow(1.6, n), 5)),
-              aim: [aimCost],
-            },
-          };
-          const loss = pacingLoss(p, e);
-          if (loss < bestLoss) {
-            bestLoss = loss;
-            bestE = e;
-          }
-        }
+  for (const power of [1, 1.25, 1.5]) {
+    const reward = { unit: round(first / 2, 0.005), power, scale: 10 };
+    const firstEarn = sprayFor({ reward, flagBonus: [], costs: { mass: [], impact: [], aim: [] }, margin }, first);
+    for (const growth of [1.6, 2, 2.5, 3, 3.5])
+      for (const massBase of [1, 1.5, 2, 3].map((k) => round(firstEarn * k, 5)))
+        for (const impactBase of [1.5, 2.5, 4, 6, 9].map((k) => round(firstEarn * k, 5)))
+          for (const aimCost of [4, 8, 13, 20, 30, 45].map((k) => round(firstEarn * k, 5)))
+            for (const bonus of [2, 4, 8].map((k) => round(firstEarn * k, 5))) {
+              const e: Economy = {
+                reward,
+                margin,
+                flagBonus: [bonus, bonus * 2, 0],
+                costs: {
+                  mass: Array.from({ length: levels.mass }, (_, n) => round(massBase * Math.pow(growth, n), 5)),
+                  impact: Array.from({ length: levels.impact }, (_, n) => round(impactBase * Math.pow(growth, n), 5)),
+                  aim: [aimCost],
+                },
+              };
+              const loss = pacingLoss(p, e);
+              if (loss < bestLoss) {
+                bestLoss = loss;
+                bestE = e;
+              }
+            }
+  }
   return bestE!;
 }

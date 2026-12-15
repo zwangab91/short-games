@@ -1,7 +1,7 @@
 {
  "note": "Written by spikes/water-big-wave/sweep.mjs from WaterRef. Do not edit by hand: rerun the sweep, then economy.mjs.",
  "stage": "pond",
- "hash": 321268965,
+ "hash": 3483239388,
  "dt": 0.006,
  "runSteps": 1333,
  "wetDepth": 0.002,
