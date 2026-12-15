@@ -212,3 +212,58 @@ with the real coin and scale.
    the string table. Provenance passes; noted for translation.
 5. Devices cost 10 to 42 draw calls and up to 1,800 triangles; fine for Steam Deck class on paper, not
    measured on a GPU here.
+
+## B4, part 1: light on the tall devices, rounds that differ, a clean title (15 Dec 2026)
+
+**Play it:** `demos/house-edge.html` (rebuilt; both smokes pass on it from `file://`).
+
+**What changed.**
+
+- **Light.** The candle stands left of and behind the device, so every face turned to the player got
+  no light at all: the drum and the slot cabinet read as black boxes. A faint warm light now comes back
+  off the felt in front of the device. It is a fixed share (0.16) of the candle's own light, so it
+  flickers, gutters and dies with the flame. It reaches about 0.75 m, which stops short of the wall and
+  the House's man. The drum now reads as a hooped wooden barrel with its hatch plate, and the slot
+  cabinet shows its skull crest. The coin and die tables stay as dark as before.
+- **Rounds that differ.** The controller now gives each round its index at the table, and the devices
+  use it for the motion only:
+  - coin: arc height, number of turns and landing wobble;
+  - die: tumble axis and length;
+  - drum: two or three turns.
+
+  The face shown and where the device comes to rest never depend on the index, so the last frame of a
+  round matches the resting pose exactly. The wheel, cards, slots and shells already varied through
+  their outcome detail.
+- **Title screen.** The Night 1 card used to show through the title overlay, two layers of text on
+  top of each other. It is hidden now while the title is up, and so is the status column.
+- **Render.** The dither pass now runs through the kit's `createLowRes` post hook instead of the
+  game's own render target.
+
+**Time per case** (median seconds, from `test/timing.test.ts`, three scripted policies, 40 seeds per
+night). Unchanged, because the timing belongs to the controller and was not touched:
+
+| Policy | Overall | Night 1 | Night 2 |
+|---|---|---|---|
+| careful, holds Watch | 11.6 | 11.4 | 12.1 |
+| careful, taps one round at a time | 26.2 | 26.5 | 25.1 |
+| hasty, holds Watch | 8.5 | 8.4 | 8.6 |
+
+**Checked here:**
+
+- `npm run check`, and both smokes on the build and on the demo file.
+- By eye:
+  - the title screen at 1280×720 and at phone size (863×360), before and after the fix;
+  - one mid-round frame each of coin, die, drum and slots, before and after the light;
+  - three consecutive rounds of coin, die and drum, mid-flight and at rest.
+
+  The first try at varying the coin's arc threw it out of the top of the frame while the camera leans
+  in. The arc is now capped at its old height.
+
+**What felt wrong, or is open:**
+
+1. The House's man still barely reads. He is meant to be mostly dark, but his eyes are the only thing
+   that shows. Next for B4.
+2. On a narrow window the chalk labels are pushed back inside the screen and can sit on the end of a
+   chalk line.
+3. Not checked here: real GPU speed (the extra light is one more point light on every lit material),
+   sound on speakers, and gamepads.

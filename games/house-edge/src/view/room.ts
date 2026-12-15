@@ -16,7 +16,7 @@ const INTERNAL_HEIGHT = 540;
 export interface RoomFrame {
   device: DeviceId;
   gaff: string;
-  round: null | { t: number; hit: boolean; cosmetic: number };
+  round: null | { t: number; hit: boolean; cosmetic: number; index?: number };
   last: null | { hit: boolean; cosmetic: number };
   tool: null | { t: number; positive: boolean };
   /** The tally as shown (lags the rules until a round lands). */
@@ -80,6 +80,7 @@ const COL = {
 const STACK = { x: 0.48, z: -0.1, r: 0.034, maxH: 0.33 };
 const SLATE = { x: STACK.x, z: STACK.z - STACK.r - 0.012, w: 0.24, h: 0.38, base: 0.0 };
 const CANDLE = { x: -0.46, z: -0.14, maxH: 0.24, r: 0.028 };
+const BOUNCE = { x: -0.16, y: 0.05, z: 0.32, share: 0.16 };
 const MAX_CHIPS = 400;
 
 export function createRoom(canvas: HTMLCanvasElement): Room {
@@ -142,6 +143,12 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
   scene.add(candle);
   const ambient = new THREE.AmbientLight(0x6a5a8a, 0.06);
   scene.add(ambient);
+  // The candle stands left of and behind the device, so every face turned to the player would be
+  // black. This is its light thrown back off the felt in front of the device: it follows the flame,
+  // dies with it, and falls off before it reaches the wall or the man.
+  const bounce = new THREE.PointLight(0xc88a48, 0, 0.75, 2);
+  bounce.position.set(BOUNCE.x, BOUNCE.y, BOUNCE.z);
+  scene.add(bounce);
 
   // ---- slate with the two chalk lines, and the chip stack in front of it
   const slate = new THREE.Group();
@@ -284,7 +291,7 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
     // device pose
     if (f.tool) d.tool(f.tool.t, f.tool.positive);
     else d.tool(null, false);
-    if (f.round) d.round(f.round.t, f.round.cosmetic, f.round.hit);
+    if (f.round) d.round(f.round.t, f.round.cosmetic, f.round.hit, f.round.index ?? 0);
     else d.rest(f.last);
 
     layoutTally(f);
@@ -308,6 +315,7 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
     flame.rotation.z = 0.08 * Math.sin(t * 4.3) * (low ? 2 : 1);
     light.position.y = 0.012 + h + 0.03;
     light.intensity = alive ? 0.9 * flick * gutter * (0.7 + 0.3 * Math.min(1, f.wickFrac * 3)) : 0;
+    bounce.intensity = light.intensity * BOUNCE.share;
     ambient.intensity = alive ? 0.05 : 0.012;
     waxMat.emissiveIntensity = alive ? 0.35 + 0.2 * flick * gutter : 0.04;
     // chalk catches the candle; in the dark it is gone with everything else
@@ -339,7 +347,7 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
   }
 
   function setRenderScale(s: number): void {
-    screen.setMaxHeight(Math.max(120, Math.round(INTERNAL_HEIGHT * s)));
+    screen.setRenderScale(s);
   }
 
   function resize(): void {
