@@ -1,12 +1,13 @@
 /* Tests 1, 2, 4 and 6 of docs/water-core.md section 7, on the CPU twin. Tests 3, 4 and 5 for the
    GPU solver run in a browser: water/test/smoke.cjs. */
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WaterRef } from '../src/ref';
 import { cellsInShape } from '../src/shapes';
 import { islands32, damBreak, beach } from '../src/scenes';
 
-const reference = JSON.parse(readFileSync(new URL('../../spikes/water-ref/water_ref.json', import.meta.url), 'utf8')) as {
+import referenceJson from '../../spikes/water-ref/water_ref.json';
+
+const reference = referenceJson as unknown as {
   scenes: { islands32: { nx: number; ny: number; dt: number; steps: number; depth_sum: number; depth_max: number; probes: Record<string, number> } };
 };
 
