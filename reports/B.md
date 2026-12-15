@@ -323,3 +323,112 @@ clear of the line (seen in the guttering-candle shot).
    but the owner may want the slate nearer the middle for store shots.
 2. The shots need recapturing on a real GPU; these previews say nothing about speed or the final
    look of the dither.
+
+## B5: Graveyard Shift (15 Dec 2026)
+
+**Play it:** `demos/house-edge.html` (rebuilt). On the title, "Graveyard Shift".
+
+**What it is.** The endless mode from spec section 10. Each table is drawn from all seven devices, and
+the subtle gaff becomes more likely table by table until it is certain from table 20. The tip on each
+table varies (1 in 4, 1 in 2, 3 in 4). There is one candle of 120 wick, and each right stamp adds
+40, up to 120. You have two fingers and there are no restarts. The score is tables cleared, and the
+shift ends when the last finger goes.
+
+**How the numbers were found.** I extended `spikes/house-edge-balance/balance.py` with the shift's
+generator. It searches candle sizes (120, 150, 180) and top-ups (30, 40, 50) over 3,000 shifts for
+each, and picks the rule whose careful player is closest to 20 tables cleared, whose steady player
+is at least one table worse, and whose hasty player clears fewer than 8. The chosen rule gives
+these averages: careful 20.4 tables (median 18), steady 18.1, steady without tools 13.5, hasty 6.5.
+The full grid is in `REPORT.md`, sections 4 and 5. `test/graveyard.test.ts` fails if the code and
+`balance.json` disagree. It also plays 300 shifts in TypeScript and checks each mean is within 1.5
+of the script's.
+
+With five fingers, no candle meets "hasty under 8": the hasty player errs about 22 times in 100, so
+five fingers last about 16 tables. The shift therefore uses the two fingers the House sews back on a
+restart. This is owner question 8.
+
+**The daily shift and the board.**
+
+- The seed comes from the date in UTC, so everyone in the world plays the same tables on the same day.
+- The first shift a player starts on a day is the daily shift. Its score goes once, at the end, to
+  `platform.submitScore('graveyard-YYYY-MM-DD', tables)`.
+- Any later shift that day is practice, on a fresh seed and off the board. This stops anyone
+  replaying the day's tables after learning which were crooked.
+- The web build has no leaderboard, so the end card shows the best score but says nothing about a
+  board.
+- The demo cut (`?demo=1` or `VITE_DEMO=1`) has no shift button. The demo file is a full build, so it
+  does have one.
+
+These rules are owner question 9.
+
+**The save** is now version 3. The shift has its own slot beside the campaign run, so playing a shift
+never touches the campaign. The save also stores the day's board, the last day whose daily shift
+was started, and the best shift.
+
+- `test/save.test.ts` checks the migrations from versions 1 and 2, a round trip with a shift in
+  progress, and that a save with its two slots swapped is refused.
+- The pause menu has a new "To the title" row. From the title you can go back to either run.
+
+**Achievements:** `SHIFT_10`, `SHIFT_25`, `SHIFT_50` (tables cleared in one shift). A shift earns only
+these three plus the two that mean the same anywhere ("right in the dark" and "every tool"). A
+campaign never earns a shift achievement. Both are tested.
+
+**Sprint rule 9: played start to finish through `window.__test`** (the build in headless Chromium,
+scripted hands at the table's real timing, no page errors in any run):
+
+Whole shifts, on the daily seeds of 15 to 21 December:
+
+| Day | Careful: tables cleared (cases) | Hasty: tables cleared (cases) | Careful, holding Watch: shift length |
+|---|---|---|---|
+| 15 Dec | 10 (12) | 9 (11) | 2.5 min |
+| 16 Dec | 31 (33) | 9 (11) | 7.3 min |
+| 17 Dec | 56 (58) | 19 (21) | 12.6 min |
+| 18 Dec | 15 (17) | 5 (7) | 3.8 min |
+| 19 Dec | 27 (29) | 5 (7) | 6.6 min |
+| 20 Dec | 7 (9) | 1 (3) | 1.9 min |
+| 21 Dec | 25 (27) | 7 (9) | 5.6 min |
+
+- Medians of the seven days: careful 25 tables, hasty 7.
+- Over 3,000 shifts the script gives means of 20.4 and 6.5, so seven days sit inside the spread.
+- Careful tapping clears the same tables as careful holding, only slower: the style changes the
+  timing, not the choices.
+
+Whole campaigns, seed 11:
+
+- **Careful:** all eight nights in 27 cases, no restarts, two fingers left. Clean ending.
+  Achievements: NIGHT_CLEARED, THIRD_OF_CANDLE, EVERY_TOOL, QUIET_NIGHT_CLEAN, RIGHT_IN_THE_DARK,
+  CAMPAIGN_DONE, NO_LIVE_ODDS. Median per night from 11.3 s to 16.3 s per case.
+- **Hasty:** two restarts, one finger left. The "after a fashion" ending, with ONE_LEFT.
+- **Careful in the demo cut:** stops after Night 3 on the wishlist card.
+
+The smoke test now plays a shift from the title:
+
+- the shift's card, then a table played with the keyboard;
+- a save and reload mid-table, after which the campaign run is unchanged and the shift resumes exactly;
+- the careful player to the last finger, then the end card;
+- a practice shift after the daily one;
+- "Continue" back into the campaign where it was.
+
+**Time per case (median, scripted hands, no thinking time):**
+
+| Policy | Campaign | Shift (median of 7 days) |
+|---|---|---|
+| Careful, holding Watch | 11.6 s (unchanged) | 12.8 s |
+| Careful, tapping one round at a time | 26.2 s (unchanged) | 33.0 s |
+| Hasty | 8.5 s (unchanged) | 7.9 s |
+
+The careful player is slower per table in the shift because later tables are almost all subtle.
+
+**Checked here:**
+
+- `npm run check`, and both smokes on the build and on the demo file (82 checks).
+- `npm run spikes`.
+- The four shift screens (title, shift card, a table, end card) looked at on desktop and on the
+  landscape phone; everything fits at 863 × 360.
+
+**Open:**
+
+1. Steam leaderboards are untested: there is no Steam here. The web platform answers `false`, which
+   the end card handles.
+2. Live odds may be on during a daily shift. It is an accessibility aid, but on a shared board it is
+   also an advantage. Owner question 9 has the default.

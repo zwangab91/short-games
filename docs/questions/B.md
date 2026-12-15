@@ -28,3 +28,15 @@ Each question has the default taken tonight and what changes if you answer diffe
    picks a candle of 120 wick, topped up by 40 after each correct stamp: careful 20.4, steady 18.1,
    hasty 6.5. Changes: if you want five fingers, the hasty target has to move to about 16, and
    `GY_FINGERS` and the grid in `balance.py` change with it.
+9. **Graveyard Shift's daily board.** Defaults taken:
+   - the day is the UTC date, so everyone shares one day's tables and one board;
+   - a player's first shift of the day is the one on the board, and any later shift that day is
+     practice on a fresh seed, so nobody can replay the day's tables once they know which were
+     crooked;
+   - the live-odds aid is allowed on the board, as an accessibility option.
+
+   Changes:
+   - local dates instead of UTC: one function in `src/main.ts`;
+   - unlimited tries: drop the `dailyTaken` check;
+   - live odds off the board: skip `submitScore` when the aid was on during the shift, and add a line
+     on the end card.
