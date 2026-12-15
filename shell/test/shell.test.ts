@@ -100,7 +100,7 @@ describe('steam', () => {
     const broken = startSteam({ ...base, load: () => { throw new Error('libsteam_api.so: cannot open'); } });
     expect(broken.running).toBe(false);
     expect(broken.reason).toContain('libsteam_api.so');
-    expect(startSteam({ ...base, load: () => fakeSdk({ init: false }).sdk }).reason).toContain('client');
+    expect(startSteam({ ...base, load: () => fakeSdk({ init: false }).sdk }).reason).toContain('SHORT_STEAM_DEBUG');
   });
 
   it('relaunches through Steam only in release builds', () => {

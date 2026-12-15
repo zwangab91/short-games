@@ -10,6 +10,7 @@
     "provenance": "node tools/provenance.mjs",
     "demo": "node tools/demo.mjs",
     "desktop": "node shell/scripts/desktop.mjs",
+    "desktop:package": "node shell/scripts/package.mjs",
     "build": "npm run build --workspaces --if-present",
     "smoke": "npm run smoke --workspaces --if-present",
     "check": "npm run typecheck && npm run test && npm run provenance && npm run build && npm run smoke",

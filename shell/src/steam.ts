@@ -6,6 +6,7 @@
 
 /** The calls the shell makes, as steamworks-ffi-node 0.12.0 names them (read from its dist/*.d.ts). */
 export interface SteamworksLike {
+  setDebug?(enabled: boolean): void;
   setSdkPath(customSdkPath: string): void;
   restartAppIfNecessary(appId: number): boolean;
   init(options: { appId: number }): boolean;
@@ -55,6 +56,8 @@ export interface SteamOptions {
   release: boolean;
   load: () => SteamworksLike;
   log?: (msg: string) => void;
+  /** The binding's own start-up log (SHORT_STEAM_DEBUG=1). */
+  debug?: boolean;
 }
 
 export function offlineSteam(reason: string): Steam {
@@ -81,11 +84,14 @@ export function startSteam(opts: SteamOptions): Steam {
   let sdk: SteamworksLike;
   try {
     sdk = opts.load();
+    if (opts.debug) sdk.setDebug?.(true);
     sdk.setSdkPath(opts.sdkDir);
     if (opts.release && sdk.restartAppIfNecessary(opts.appId)) {
       return { ...offlineSteam('relaunching through Steam'), relaunching: true };
     }
-    if (!sdk.init({ appId: opts.appId })) return offlineSteam('Steam did not start (is the client running and logged in?)');
+    if (!sdk.init({ appId: opts.appId })) {
+      return offlineSteam('Steam did not start: the client is not running or not logged in, or the SDK library did not load (SHORT_STEAM_DEBUG=1 shows why)');
+    }
   } catch (e) {
     return offlineSteam('Steam failed to load: ' + (e instanceof Error ? e.message : String(e)));
   }

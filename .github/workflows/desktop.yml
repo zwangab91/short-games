@@ -1,0 +1,66 @@
+# The desktop shell (docs/tech.md, section 6): on Linux and Windows, launch the template in Electron from
+# source, package it as an unpacked folder, launch the packaged build, and keep it as an artifact for the
+# owner's hardware check (docs/hardware-checklist.md). Runs only when the shell, the kit or the template
+# change, so game pull requests do not wait for it. No Steam here: there is no Steamworks SDK in CI.
+name: desktop
+on:
+  push:
+    branches: [main]
+    paths: ['shell/**', 'kit/**', 'games/_template/**', '.github/workflows/desktop.yml', 'package.json', 'package-lock.json']
+  pull_request:
+    paths: ['shell/**', 'kit/**', 'games/_template/**', '.github/workflows/desktop.yml', 'package.json', 'package-lock.json']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            shell/package-lock.json
+      - run: npm ci
+      - name: Install the shell's own dependencies (Electron, electron-builder, Steam binding)
+        run: npm ci
+        working-directory: shell
+      - name: Typecheck the shell
+        run: npm run typecheck
+        working-directory: shell
+      # Ubuntu 24.04 and later restrict unprivileged user namespaces, which Chromium's sandbox needs.
+      - name: Let Chromium's sandbox run
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Launch test from source (two launches)
+        run: npm run desktop -- _template --self-test
+      - name: Package the template
+        run: npm run desktop:package -- _template
+      - name: Launch test of the packaged build
+        run: npm run desktop -- _template --self-test --packaged
+      - name: Keep the packaged folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: short-template-${{ runner.os }}
+          path: shell/release/_template/*-unpacked/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Keep the launch screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-selftest-${{ runner.os }}
+          path: games/_template/out/desktop/
+          retention-days: 7
+          if-no-files-found: ignore

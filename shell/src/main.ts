@@ -11,7 +11,9 @@
 
    Environment: SHORT_SELF_TEST=<dir> runs the self-test (selftest.ts) and writes <dir>/result.json;
    SHORT_USER_DATA=<dir> keeps saves somewhere else (tests); SHORT_SOFTWARE_GL=1 forces SwiftShader
-   (machines without a GPU, CI); SHORT_NO_OVERLAY_SWITCHES=1 leaves out the Steam overlay switches. */
+   (machines without a GPU, CI); SHORT_NO_OVERLAY_SWITCHES=1 leaves out the Steam overlay switches;
+   SHORT_STEAM_DEBUG=1 prints the Steam binding's own start-up log; SHORT_DECK_SWITCHES=0 leaves out the
+   Steam Deck switches. */
 import { app, BrowserWindow, ipcMain, Menu, protocol, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -95,7 +97,7 @@ function loadBinding(): SteamworksLike {
 }
 
 async function start(): Promise<void> {
-  steam = startSteam({ appId: config.appId, sdkDir, release: packaged && !selfTestDir, load: loadBinding, log });
+  steam = startSteam({ appId: config.appId, sdkDir, release: packaged && !selfTestDir, load: loadBinding, log, debug: process.env.SHORT_STEAM_DEBUG === '1' });
   if (steam.relaunching) {
     log('started outside Steam: Steam relaunches the game');
     app.quit();

@@ -4,7 +4,7 @@
      npm run desktop -- <game>                  build the game and the shell, open it in Electron
      npm run desktop -- <game> --self-test      the launch test: two launches, results in games/<game>/out/desktop/
      npm run desktop -- <game> --query=?test=1&seed=7
-     npm run desktop -- <game> --exe=<file>     run a packaged build (from npm run desktop:package) instead
+     npm run desktop -- <game> --packaged       run the build from npm run desktop:package instead (or --exe=<file>)
    Other flags: --no-build (use the existing dist/), --gpu (self-test on the real GPU; default is software GL).
 
    The shell has its own package.json and lockfile, outside the root workspaces, so a root `npm ci` never
@@ -18,6 +18,8 @@ import { createRequire } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensureShellDeps, npmOpts } from './deps.mjs';
+import { packagedExe } from './package.mjs';
 
 const shellDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = path.resolve(shellDir, '..');
@@ -37,18 +39,15 @@ if (!fs.existsSync(gameDir)) {
   console.error(`FAIL  no game folder games/${game}`);
   process.exit(2);
 }
-const exe = opt('exe') ? path.resolve(opt('exe')) : null;
-const selfTest = has('self-test');
-
-/** Installs the shell's own dependencies when they are missing (and Electron's binary, if its download was skipped). */
-export function ensureShellDeps() {
-  const electronDir = path.join(shellDir, 'node_modules', 'electron');
-  if (!fs.existsSync(electronDir)) {
-    console.log('      installing the shell\'s dependencies (Electron, electron-builder, Steam binding) into shell/node_modules');
-    execFileSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: shellDir, stdio: 'inherit' });
+let exe = opt('exe') ? path.resolve(opt('exe')) : null;
+if (has('packaged')) {
+  exe = packagedExe(game);
+  if (!exe) {
+    console.error(`FAIL  games/${game} has not been packaged on this platform: npm run desktop:package -- ${game}`);
+    process.exit(1);
   }
-  if (!fs.existsSync(path.join(electronDir, 'path.txt'))) execFileSync(process.execPath, [path.join(electronDir, 'install.js')], { cwd: electronDir, stdio: 'inherit' });
 }
+const selfTest = has('self-test');
 
 function configFile() {
   const file = path.join(shellDir, 'build', `${game}.json`);
@@ -108,7 +107,7 @@ ensureShellDeps();
 if (!exe) {
   const { buildShell } = await import('./build.mjs');
   await buildShell({ quiet: true });
-  if (!has('no-build')) execFileSync('npm', ['run', 'build', '-w', `games/${game}`], { cwd: root, stdio: selfTest ? 'ignore' : 'inherit' });
+  if (!has('no-build')) execFileSync('npm', ['run', 'build', '-w', `games/${game}`], { cwd: root, stdio: selfTest ? 'ignore' : 'inherit', ...npmOpts });
 }
 
 if (!selfTest) {
