@@ -146,6 +146,17 @@ a real gamepad.
   (`?night=N`). Two strings that could not agree with a count of 1 ("1 honest ones", "1 looks") now put
   the count first.
 
+- **Two reels** for trailers and GIFs (spec B4): `case` (seed 2: read the papers, tap three looks,
+  fast-watch, the scale reads heavy, RIGGED, the reveal; 23 s) and `stamp` (seed 1: 7 heads in 14, the
+  scale wrongly reads level, FAIR, the reveal and the finger cut; 14 s). Seeds were picked with the rules;
+  nothing is staged. `npm run reel -w games/house-edge -- case` writes the frames here; on the owner's
+  machine `?reel=case` plays it in real time for a screen recorder. A reel never touches the save. Frames
+  looked at here: both reels, every 30th to 50th frame.
+- The kit's pause menu now wears the game's palette and serif (game-side CSS). It still shows a Music
+  slider, which does nothing in House Edge (there is no music; the drone follows Effects).
+- Chalk labels stay inside the window when the camera leans in (the reel showed "crooked" running off
+  the right edge).
+
 **Time per case:** unchanged, as the table's timing did not change (rerun of `test/timing.test.ts`):
 careful holding Watch 11.6 s, careful tapping 26.2 s, hasty 8.5 s.
 
