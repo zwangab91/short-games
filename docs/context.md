@@ -6,9 +6,9 @@ the constraints the specs impose.
 
 ## 1. The brief
 
-On 12 December 2026 Thariq (@trq212) wrote on X: "I would love more high quality "short form"
-games- like I'd play for 30 min to 1 hour and pay $5". He was quoting a post from @threejs of
-11 December with a video credited to @loouis___.
+On 12 December 2026 Thariq (@trq212) wrote on X that he would love more high-quality "short
+form" games: ones he would play for 30 minutes to an hour and pay $5 for. He was quoting a post
+from @threejs of 11 December with a video credited to @loouis___.
 
 Read here as: premium, finishable, one-sitting games at about $5, not a feed of mini-games.
 
