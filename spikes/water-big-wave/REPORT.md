@@ -1,10 +1,16 @@
-# Big Wave tuning: pond
+# Big Wave tuning
 
-Written by `spikes/water-big-wave/sweep.mjs` and `economy.mjs` on 2026-12-15. All run-ups come from WaterRef
+One section per stage, each rewritten by `node spikes/water-big-wave/economy.mjs <stage>` (`npm run spike -w games/big-wave` runs every stage).
+
+<!-- stage:pond -->
+## Pond
+
+Written by `sweep.mjs` and `economy.mjs` on 2026-12-15. All run-ups come from WaterRef
 (the CPU twin of the reference solver) on the stage's real grid (160 x 112 cells of 0.1 m), dt 0.006 s,
 1333 steps (8 s) per run. Run-up is the highest wet bed on the target shore above the still water.
+48 aim points tried.
 
-## Run-up by Mass and Impact, from the fixed drop point and from the best aim candidate (cm)
+### Run-up by level, from the fixed drop point and from the best aim point (cm)
 
 | Mass (m^3) | Impact radius (cells) | fixed point | best aimed | aimed at | peak depth (m) |
 |---|---|---|---|---|---|
@@ -21,9 +27,9 @@ Written by `spikes/water-big-wave/sweep.mjs` and `economy.mjs` on 2026-12-15. Al
 | 2 | 4.5 | 31.9 | 51.3 | 96, 18 | 2.064 |
 | 2 | 3.5 | 37.3 | 53.0 | 96, 74 | 3.09 |
 
-Flags stand at 8.7, 19.3, 40.0 cm (the last is the finish post).
+Flags stand at 8.7, 19.3, 40.0 cm (the last is the finish).
 
-## Economy chosen by designEconomy()
+### Economy chosen by designEconomy()
 
 ```json
 {
@@ -50,12 +56,13 @@ Flags stand at 8.7, 19.3, 40.0 cm (the last is the finish post).
   ],
   "aim": [
    260
-  ]
+  ],
+  "reflector": []
  }
 }
 ```
 
-## The scripted buyer
+### The scripted buyer
 
 Buys, whenever it can afford it, the next level with the best run-up gain per cost; aims at the reference point once it owns Aim.
 
@@ -75,4 +82,6 @@ Buys, whenever it can afford it, the next level with the best run-up gain per co
 | 12 | 53.0 | 265 |  |
 
 Finished on run 12; flags first wetted on runs 4, 7, 12; longest wait with neither a purchase nor a new best: 1 runs.
-Targets: finish in runs 10 to 16, wait at most 3, first purchase after run 1, Aim by run 7 (bought after run 7) with at least 5 runs played with it. **Met.**
+Targets: finish in runs 10 to 16, wait at most 3, first purchase after run 1, aim by run 7 (bought after run 7) with at least 5 runs played with it. **Met.**
+
+<!-- /stage:pond -->

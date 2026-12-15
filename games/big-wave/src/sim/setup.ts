@@ -1,6 +1,7 @@
 /* Turns a stage and the player's owned upgrades into solver inputs. Pure: shared by the game
    (WaterSim), the tuning sweep (WaterRef in Node) and the tests, so all three run the same water. */
 import { hash32 } from '@short/kit';
+import { cellsInShape } from '@short/water';
 import { stageBed, type Flag, type StageDef } from '../rules/stages';
 
 export interface Levels {
@@ -55,12 +56,71 @@ export function stageHash(s: StageDef): number {
   const physics = {
     nx: s.nx, ny: s.ny, cell: s.cell, level: s.level, dt: s.dt, friction: s.friction, wetDepth: s.wetDepth,
     runSeconds: s.runSeconds, seed: s.seed, fixedDrop: s.fixedDrop, aimMinDepth: s.aimMinDepth,
-    targetShore: s.targetShore, flags: s.flags, mass: s.mass, impact: s.impact,
+    targetShore: s.targetShore, flags: s.flags, mass: s.mass, impact: s.impact, reflector: s.reflector,
   };
   let h = hash32(JSON.stringify(physics));
   // sample the terrain at full precision, rounded to a micrometre so that ulp noise does not matter
   let acc = '';
   for (let i = 0; i < bed.length; i += 7) acc += Math.round(bed[i]! * 1e6) + ',';
   h = hash32(h + ':' + acc);
+  // the reflector's shape is code, not data: hash the cells it builds, so a change to it needs a new sweep
+  if (s.reflector) {
+    const walls = s.reflector.halfWidth.map((_, k) => reflectorCells(s, s.fixedDrop, k + 1).join(','));
+    h = hash32(h + ':walls:' + walls.join('|'));
+  }
   return h;
 }
+
+/** Centre of the target shore, in cells: where a reflector points. */
+export function shoreCentre(s: StageDef): [number, number] {
+  const t = s.targetShore;
+  return [(t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2];
+}
+
+/**
+ * The cells of the reflector at a level (1 = the first purchase): a parabola with its focus on the
+ * drop point, vertex `focal` cells behind it, opening toward the target shore's centre, built from
+ * short segments one cell thick. Level 0, or a stage without the family, has no wall.
+ */
+export function reflectorCells(s: StageDef, drop: readonly [number, number], level: number): number[] {
+  const r = s.reflector;
+  if (!r || level < 1) return [];
+  const hw = r.halfWidth[Math.min(level, r.halfWidth.length) - 1]!;
+  const [tx, ty] = shoreCentre(s);
+  let ux = tx - drop[0];
+  let uy = ty - drop[1];
+  const len = Math.hypot(ux, uy) || 1;
+  ux /= len;
+  uy /= len;
+  const vx = -uy;
+  const vy = ux;
+  const at = (t: number): [number, number] => {
+    const p = -r.focal + (t * t) / (4 * r.focal);
+    return [drop[0] + ux * p + vx * t, drop[1] + uy * p + vy * t];
+  };
+  const set = new Set<number>();
+  const step = 0.5;
+  for (let t = -hw; t < hw - 1e-9; t += step) {
+    const [x0, y0] = at(t);
+    const [x1, y1] = at(Math.min(hw, t + step));
+    for (const c of cellsInShape(s.nx, s.ny, { kind: 'segment', x0, y0, x1, y1, radius: 0.75 })) {
+      // the wall stops where the scored shore begins: a wet wall crest must never count as run-up
+      const cx = c % s.nx;
+      const cy = (c - cx) / s.nx;
+      const t = s.targetShore;
+      if (cx >= t.x0 && cx <= t.x1 && cy >= t.y0 && cy <= t.y1) continue;
+      set.add(c);
+    }
+  }
+  return [...set].sort((a, b) => a - b);
+}
+
+/** The bed with the reflector standing: wall cells raised to the crest height (never lowered). */
+export function reflectorBed(s: StageDef, bed: ArrayLike<number>, drop: readonly [number, number], level: number): Float64Array {
+  const out = Float64Array.from(bed);
+  if (!s.reflector) return out;
+  const crest = s.level + s.reflector.height;
+  for (const c of reflectorCells(s, drop, level)) out[c] = Math.max(out[c]!, crest);
+  return out;
+}
+

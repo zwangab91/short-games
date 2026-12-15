@@ -8,7 +8,7 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit -p .",
     "smoke": "node test/smoke.cjs",
-    "spike": "node ../../spikes/water-big-wave/sweep.mjs pond && node ../../spikes/water-big-wave/economy.mjs pond"
+    "spike": "node ../../spikes/water-big-wave/sweep.mjs pond && node ../../spikes/water-big-wave/economy.mjs pond && node ../../spikes/water-big-wave/sweep.mjs lake && node ../../spikes/water-big-wave/economy.mjs lake"
   },
   "dependencies": {
     "@short/kit": "*",
