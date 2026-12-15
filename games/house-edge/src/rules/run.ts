@@ -345,6 +345,8 @@ export function cloneRun(s: RunState): RunState {
   return JSON.parse(JSON.stringify(s)) as RunState;
 }
 
+const PHASES: string[] = ['nightIntro', 'case', 'reveal', 'nightCleared', 'nightRestart', 'done'];
+
 /** True when `x` has the shape of a RunState: used to reject a save that parses but is not usable. */
 export function isRunState(x: unknown): x is RunState {
   if (!x || typeof x !== 'object') return false;
@@ -357,11 +359,18 @@ export function isRunState(x: unknown): x is RunState {
     typeof s.attempt === 'number' &&
     typeof s.caseIndex === 'number' &&
     typeof s.phase === 'string' &&
+    PHASES.includes(s.phase) &&
     typeof s.wick === 'number' &&
     typeof s.fingers === 'number' &&
     typeof s.restarts === 'number' &&
     !!s.current &&
     typeof s.current.looks === 'number' &&
+    typeof s.current.hits === 'number' &&
+    s.current.device in DEVICES &&
+    DEVICES[s.current.device].gaffs.some((g) => g.id === s.current!.gaff) &&
+    !!s.current.prior &&
+    typeof s.current.prior.num === 'number' &&
+    typeof s.current.prior.den === 'number' &&
     Array.isArray(s.log)
   );
 }

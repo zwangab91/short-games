@@ -51,6 +51,14 @@ function atCase(seed: number, night: number, caseIndex: number): RunState {
   return s;
 }
 
+/** Applies `action` while `cond` holds, at most `max` times: a broken reducer fails the test instead of hanging it. */
+function applyWhile(s: RunState, cond: (s: RunState) => boolean, action: Action, max = 1000): void {
+  for (let i = 0; cond(s); i++) {
+    if (i >= max) throw new Error(`condition still true after ${max} x ${action.type}`);
+    apply(s, action);
+  }
+}
+
 /** `observed` successes in `n` trials is within 4.2 standard errors of `rate` (exact when the rate is 0 or 1). */
 function within(observed: number, n: number, rate: number): boolean {
   if (n <= 0) return false;
@@ -416,7 +424,7 @@ describe('rule 4: the tool, once per case, any time before the stamp, if wick co
   it('needs wick at least its cost: refused one below, allowed at exactly the cost (which then says wickOut)', () => {
     const cost = DEVICES.die.tool.cost;
     const s = atCase(6, 2, 0);
-    while (s.wick > cost - 1) apply(s, LOOK);
+    applyWhile(s, (x) => x.wick > cost - 1, LOOK);
     expect(s.wick).toBe(cost - 1);
     expect(legal(s).tool).toBe(false);
     const before = snap(s);
@@ -424,7 +432,7 @@ describe('rule 4: the tool, once per case, any time before the stamp, if wick co
     expect(snap(s)).toBe(before);
 
     const t = atCase(6, 2, 0);
-    while (t.wick > cost) apply(t, LOOK);
+    applyWhile(t, (x) => x.wick > cost, LOOK);
     expect(legal(t).tool).toBe(true);
     const ev = apply(t, TOOL);
     expect(ev.map((e) => e.type)).toEqual(['toolRead', 'wickOut']);
@@ -480,7 +488,7 @@ describe('rule 5: a case ends only with a stamp; with no wick the player must st
 
   it('a candle burned out in case 1 leaves every later case to be stamped in the dark, and the night still clears', () => {
     const s = atCase(12, 1, 0);
-    while (legal(s).look) apply(s, LOOK);
+    applyWhile(s, (x) => legal(x).look, LOOK);
     expect(s.wick).toBe(0);
     const n = nightSpec(1).cases.length;
     for (let ci = 0; ci < n; ci++) {
@@ -600,7 +608,8 @@ describe('rule 7: at 0 fingers the night restarts from its first case, 2 fingers
     apply(s, NEXT);
     for (let k = 1; k <= 4; k++) {
       // two wrong stamps take the two sewn-on fingers (one wrong stamp the first time round)
-      while (s.fingers > 0) {
+      for (let guard = 0; s.fingers > 0; guard++) {
+        if (guard > 10) throw new Error('wrong stamps are not taking fingers');
         apply(s, stamp(wrongOf(s)));
         if (s.fingers > 0) apply(s, NEXT);
       }
@@ -700,7 +709,7 @@ describe('rule 9: each night has its own wick budget; nothing carries over', () 
 
     const spender = newRun(14);
     apply(spender, NEXT);
-    while (legal(spender).look) apply(spender, LOOK);
+    applyWhile(spender, (x) => legal(x).look, LOOK);
     for (let i = 0; i < 3; i++) {
       apply(spender, stamp(truthOf(spender)));
       apply(spender, NEXT);
@@ -750,7 +759,7 @@ describe('illegal actions return [] and change nothing', () => {
 
   it('look with 0 wick', () => {
     const s = atCase(16, 2, 0);
-    while (legal(s).look) apply(s, LOOK);
+    applyWhile(s, (x) => legal(x).look, LOOK);
     expectNoop(s, LOOK);
   });
 
@@ -768,7 +777,7 @@ describe('illegal actions return [] and change nothing', () => {
     for (const d of DEVICE_IDS) {
       const loc = LOCATIONS.find((l) => l.device === d && !(l.night === 1 && l.caseIndex === 0))!;
       const s = atCase(16, loc.night, loc.caseIndex);
-      while (s.wick >= DEVICES[d].tool.cost) apply(s, LOOK);
+      applyWhile(s, (x) => x.wick >= DEVICES[d].tool.cost, LOOK);
       expectNoop(s, TOOL);
     }
   });
@@ -1034,11 +1043,11 @@ describe('save, reload and continue', () => {
   /** The first seed whose campaign under sensible(10) includes a night restart, so reloads cover one too. */
   let restartSeed = 0;
   function seedWithRestart(): number {
-    for (let seed = 1; !restartSeed && seed < 200; seed++) {
+    for (let seed = 1; !restartSeed && seed < 60; seed++) {
       const t = drive(newRun(seed), sensible(10));
       if (allEvents(t).some((e) => e.type === 'nightRestart')) restartSeed = seed;
     }
-    expect(restartSeed, 'no seed in 1..199 has a night restart under sensible(10)').toBeGreaterThan(0);
+    expect(restartSeed, 'no seed in 1..59 has a night restart under sensible(10)').toBeGreaterThan(0);
     return restartSeed;
   }
 
