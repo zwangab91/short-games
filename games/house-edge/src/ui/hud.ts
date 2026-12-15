@@ -148,6 +148,8 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
   // ---- title (the pause menu is the kit's, mounted in main.ts)
   const title = el('div', 'overlay title', root);
   show(title, false);
+  // while the title is up, nothing of the table shows through it
+  let titleOn = false;
 
   let jarKey = '';
   let jarData: Uint8Array | null = null;
@@ -170,7 +172,7 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
     cls(papers, 'dim', s.wick === 0 && s.phase === 'case');
 
     // status
-    show(status, s.phase !== 'done');
+    show(status, !titleOn && s.phase !== 'done');
     setText(nightEl, t('hud.night', { night: s.night, case: s.caseIndex + 1, cases: night.cases.length }));
     setText(wickEl, t('hud.wick', { wick: num(s.wick) }));
     setText(fingersEl, t('hud.fingers', { n: s.fingers }));
@@ -254,7 +256,7 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
     show(wickOut, wickOutAt >= 0 && c.steps - wickOutAt < 150);
 
     // night cards
-    const cardOn = s.phase === 'nightIntro' || s.phase === 'nightRestart' || s.phase === 'nightCleared' || s.phase === 'done';
+    const cardOn = !titleOn && (s.phase === 'nightIntro' || s.phase === 'nightRestart' || s.phase === 'nightCleared' || s.phase === 'done');
     show(card, cardOn);
     if (cardOn) {
       if (s.phase === 'nightIntro') {
@@ -352,12 +354,16 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
       b.addEventListener('click', o.onBegin);
     }
     el('div', 'card-sub', title, t('title.controls'));
+    titleOn = true;
     show(title, true);
   }
 
   return {
     update,
     showTitle,
-    hideTitle: () => show(title, false),
+    hideTitle: () => {
+      titleOn = false;
+      show(title, false);
+    },
   };
 }
