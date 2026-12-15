@@ -2,6 +2,7 @@
    Pure TypeScript: no DOM, no three.js, no clock, no Math.random (docs/games/01-house-edge.md, section 8). */
 export * from './props';
 export * from './campaign';
+export * from './graveyard';
 export * from './run';
 export * from './odds';
 export * from './players';

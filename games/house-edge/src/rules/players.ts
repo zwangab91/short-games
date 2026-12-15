@@ -14,9 +14,10 @@
    exactly balanced) comes from an Rng the caller passes in, seeded apart from the rules streams. */
 import { makeRng, seedFrom, type Rng } from '@short/kit';
 import { nightSpec, NIGHT_COUNT } from './campaign';
+import { GRAVEYARD } from './graveyard';
 import { llrCounts, llrTool } from './odds';
 import { DEVICE_IDS, DEVICES, p, WATCH_COST, type DeviceId } from './props';
-import { apply, newRun, type Action, type CaseState, type LogEntry, type RunState, type Verdict } from './run';
+import { apply, newRun, newShift, type Action, type CaseState, type LogEntry, type RunState, type Verdict } from './run';
 
 export type PlayerId = 'careful' | 'steady' | 'steadyNoTools' | 'hasty' | 'watch10' | 'watch5' | 'streak3' | 'alwaysRigged' | 'alwaysFair';
 
@@ -177,8 +178,13 @@ export function decide(state: RunState, id: PlayerId, rng: Rng): Action {
       // cap = min(80, max(1, left // casesLeft), left), with left the night's wick at case start.
       const spent = cur.looks * WATCH_COST + (cur.tool !== null ? w.toolCost : 0);
       const left = state.wick + spent;
-      const casesLeft = nightSpec(state.night).cases.length - state.caseIndex;
-      const cap = Math.min(st.cap, Math.max(1, Math.floor(left / casesLeft)), left);
+      // In a Graveyard Shift there is no night to share out: spend at most 1/reserve of what is left
+      // (balance.py gy_run: min(80, max(0, wick // GY_RESERVE)), then play_case caps it at the wick).
+      const share =
+        state.mode === 'graveyard'
+          ? Math.floor(left / GRAVEYARD.reserve)
+          : Math.max(1, Math.floor(left / (nightSpec(state.night).cases.length - state.caseIndex)));
+      const cap = Math.min(st.cap, share, left);
       // Tool first, before any look, and only if it fits the case's share.
       if (st.tools && cur.toolAllowed && cur.tool === null && cur.looks === 0 && w.toolCost <= cap) return TOOL;
       const q = p(cur.prior);
@@ -344,4 +350,22 @@ export function measurePlayer(id: PlayerId, opts: { campaigns: number; passes: n
     campaigns: opts.campaigns,
     passes: n,
   };
+}
+
+/** Plays a Graveyard Shift from its current position to its end. Returns the log entries it produced. */
+export function playShift(state: RunState, id: PlayerId, rng: Rng, maxCases = 400): LogEntry[] {
+  if (state.mode !== 'graveyard') throw new Error('playShift needs a shift (newShift)');
+  const start = state.log.length;
+  while (state.phase !== 'done' && state.log.length - start < maxCases) {
+    if (state.phase === 'case') playCase(state, id, rng);
+    else apply(state, NEXT);
+  }
+  return state.log.slice(start);
+}
+
+/** One whole shift by player `id`: the score (cases cleared) and how many tables it saw. */
+export function simulateShift(seed: number, id: PlayerId): { score: number; cases: number } {
+  const s = newShift(seed);
+  const log = playShift(s, id, makeRng(seedFrom(seed, 'shift-hands', id)));
+  return { score: log.filter((e) => e.stamp === (e.rigged ? 'rigged' : 'fair')).length, cases: log.length };
 }
