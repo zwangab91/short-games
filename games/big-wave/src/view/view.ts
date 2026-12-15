@@ -33,7 +33,7 @@ interface Look {
 }
 const LOOKS: Record<StageKey, Look> = {
   pond: { range: [-0.55, 1.1], depthScale: 0.35, eye: [-0.41, 13, -0.4], target: [0.54, -1.3, 0.54], fog: [26, 60] },
-  lake: { range: [-19, 32], depthScale: 9, eye: [-0.2, 10, 0.5], target: [0.62, -1.6, 0.5], fog: [30, 70] },
+  lake: { range: [-19, 32], depthScale: 9, eye: [-0.126, 7.67, 1.174], target: [0.692, -1, 0.398], fog: [30, 70] },
 };
 const POND_WIDTH = 15.9;
 
@@ -90,8 +90,8 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
   scene.add(stone);
 
   // flags: a pole and a pennant; the last flag is the finish post
-  const flagMeshes = stage.flags.map((f, k) => {
-    const last = k === stage.flags.length - 1;
+  const flagMeshes = stage.flags.map((f, idx) => {
+    const last = idx === stage.flags.length - 1;
     const group = new THREE.Group();
     const h = height(f.x, f.y);
     group.position.set(f.x * L, h, f.y * L);
@@ -101,10 +101,10 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
       const wood = new THREE.MeshLambertMaterial({ color: 0x8b5e3c, flatShading: true });
       const walls = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.36, 0.4), wood);
       walls.position.y = 0.18;
-      const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.56, 3, 1), new THREE.MeshLambertMaterial({ color: 0x5a6a73, flatShading: true }));
-      roof.rotation.z = Math.PI / 2;
-      roof.rotation.x = Math.PI / 2;
-      roof.position.y = 0.36 + 0.16;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.22, 4), new THREE.MeshLambertMaterial({ color: 0x5a6a73, flatShading: true }));
+      roof.rotation.y = Math.PI / 4;
+      roof.scale.set(1, 1, 0.82);
+      roof.position.y = 0.36 + 0.11;
       const band = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.03, 0.42), new THREE.MeshLambertMaterial({ color: 0xd94a3a }));
       band.position.y = 0.015;
       group.add(walls, band, roof);
@@ -185,12 +185,12 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
       stone.rotation.set(fraction * 2.1, fraction * 1.3, 0.4);
     },
     setFlags(wet) {
-      flagMeshes.forEach((g, k) => {
+      flagMeshes.forEach((g, i) => {
         const pennant = g.getObjectByName('pennant') as THREE.Mesh | undefined;
-        if (pennant) (pennant.material as THREE.MeshLambertMaterial).color.set(wet[k] ? 0xf2c230 : 0xd94a3a);
+        if (pennant) (pennant.material as THREE.MeshLambertMaterial).color.set(wet[i] ? 0xf2c230 : 0xd94a3a);
         else {
           const band = g.children[1] as THREE.Mesh;
-          (band.material as THREE.MeshLambertMaterial).color.set(wet[k] ? 0xf2c230 : 0xd94a3a);
+          (band.material as THREE.MeshLambertMaterial).color.set(wet[i] ? 0xf2c230 : 0xd94a3a);
         }
       });
     },

@@ -55,6 +55,51 @@ a skipped run scores exactly what a watched run scores and the sweep's numbers s
 
 The title, and whether the last stage's cause is named. No default needed until C4.
 
+### 6. The lake is smaller than the spec, and its finish is lower
+
+The spec's lake is 256 x 256 cells of 2 m with the finish at 15 m. As built it is 160 x 160 cells
+of 3 m (477 m square, the same cell count class as the pond, so a run costs about the same on a
+weak GPU), and the finish is the boathouse sill at 10.4 m. The solver reaches about 12 m at most
+on this lake from the allowed drop zone; 15 m would need a bigger fall or a narrower bay.
+
+- **Default:** keep 160 x 160 at 3 m and the finish at 10.4 m, which the second Reflector level
+  reaches with the biggest fall.
+- **If you want 15 m:** add a sixth fall (128,000 m^3) or narrow the bay in `stages.ts`, rerun
+  `npm run spike -w games/big-wave` (about 6 minutes for the lake), and the tables follow.
+
+### 7. The Reflector is a helper, not drawing, in this build
+
+The spec has the player drawing wall segments that a helper snaps to a parabola. This build has
+only the helper: each level is a longer parabola that stands behind the drop point and moves with
+the aim marker. That kept the sweep honest (each level is one wall shape, so the tuning table
+covers every wall a player can have) and fit tonight.
+
+- **Default:** ship the demo with the helper; drawing and erasing with refunds come with the
+  funnel tool.
+- **If you want drawing in the demo:** the sweep then has to cover a designer's reference walls
+  rather than all walls, as the spec says; about a day.
+
+### 8. The lake has a buoy line
+
+Without a limit the best drop is right at the foot of the beach, where a reflector behind the drop
+changes nothing (measured: 12 m without it and 12 m with it), so the stage's new idea would be
+pointless. Drops now land west of a line of buoys 42 m off the beach; a click past it moves the
+marker to the line.
+
+- **Default:** keep the buoy line.
+- **Other ways to the same end:** a shallow shelf in front of the beach, or making the falls come
+  from the cliffs only. Both are bigger changes to the stage.
+
+### 9. Each stage has its own spray
+
+Spray left over from the pond would buy most of the lake's first levels, so each stage starts at
+zero with Aim (the pond's idea) already owned, as the spec's "ideas carried over, sizes reset" rule
+suggests.
+
+- **Default:** separate spray per stage.
+- **If you want one purse:** carry the spray over and the lake's costs go up to match; the buyer
+  test will say whether the pacing still holds.
+
 ## For Session I
 
 `@short/water`'s API is unchanged since C1 merged. Two additions, nothing removed: `createTerrain`

@@ -401,6 +401,14 @@ const hook = {
   settings(): Settings {
     return settings.get();
   },
+  /** Replace the save in memory (for screenshots of later stages); false if it does not validate. */
+  restore(data: SaveData): boolean {
+    if (!validateSave(data) || !(run.phase === 'aim' || run.phase === 'card')) return false;
+    save = JSON.parse(JSON.stringify(data)) as SaveData;
+    const ok = goTo(save.current, false);
+    draw();
+    return ok;
+  },
   /** Move to a stage, as the travel buttons do; false if it is locked or a run is under way. */
   stage(k: StageKey): boolean {
     const ok = goTo(k);

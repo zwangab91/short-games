@@ -75,6 +75,20 @@ the head of the cove. The post cannot be reached from the fixed drop point even 
 and Impact level: Aim is what finishes the pond. All of it is in
 `games/big-wave/src/rules/stages.ts`.
 
+**The lake as built (C3).** 160 x 160 cells of 3 m (477 m square), dt 40 ms, 20 m deep, runs of
+44 simulated seconds, against the spec's 256 x 256 at 2 m (owner question 6). Banks on three
+sides, a beach rising 45 m over 177 m on the east, a bay in its middle that narrows up the beach,
+and an islet. Five falls: rockfall, cliff slab, crag, landslide, hillside (4,000 to 64,000 m^3 of
+splash, x2 per level). Aim is owned from the start. Drops land west of a buoy line 42 m off the
+foot of the beach (x = 86 cells): a click past it moves the marker to the line. Without the line
+the best drop is the edge of the beach and the reflector adds nothing there (measured: 12 m
+without it, 12 m with it, at full Mass and Impact); with it, the reflector is what finishes the
+stage. Flags at 3.1 m and 6.0 m, the finish at 10.4 m: the boathouse at the head of the bay, not
+the spec's 15 m (owner question 6). Its sill needs the second Reflector level with the biggest
+fall: without the reflector the best run-up anywhere on the beach is 9.3 m and the boathouse
+stays dry. All of it is in
+`games/big-wave/src/rules/stages.ts`.
+
 Each stage is a heightfield made by a seeded generator in code plus a few hand-set features (the
 bank, an island, a narrowing). Stage 3 is where the funnel is taught, because a fjord is one.
 Stage 5 ends the game: when the first cell beyond the ridge gets wet, the run plays out in full
@@ -89,7 +103,7 @@ Families, in the order they unlock.
 | **Mass** | Splash volume, about x2 per level, about 8 levels per stage | The obvious one; diminishing by design |
 | **Impact** | A tighter, taller mound for the same volume (smaller radius, never under 2 cells) | More energy per litre |
 | **Aim** | Free choice of the drop point; later a preview of where the wavefront goes | Distance to shore and the shape of the bed start to matter |
-| **Reflector** | The player draws wall segments, up to a length budget; a helper snaps them to a parabola focused on the drop | Measured gain x1.3 to x1.5 |
+| **Reflector** | The player draws wall segments, up to a length budget; a helper snaps them to a parabola focused on the drop | Measured gain x1.3 to x1.5. As built (C3): the helper alone, no free drawing yet. Each level is a longer parabola (half-width 8, 13, 18 cells) with its focus on the drop point and its vertex 5 cells behind, opening toward the beach, 10 m above the water; it follows the aim marker (owner question 7). Best run-up at full Mass and Impact, from the buoy line: x1.05, x1.12, x1.29 by level |
 | **Funnel and dredge** | The player raises banks or lowers the bed along a stroke, up to a volume-of-earth budget | Measured gain x1.2 to x1.6; x2.3 with a reflector |
 | **Reflector, second tier** | A longer wall budget and a second parabola, replacing "second and third stones" | The resonance test failed (below) |
 | **Comforts** | Faster fast-forward, slow motion, instant replay, a ghost line of the best run | No effect on the water |
@@ -151,8 +165,16 @@ roughly doubles the run-up; the exact numbers are in `spikes/water-big-wave/REPO
 pond's pacing targets, scaled to the slice: finish in 10 to 16 runs, first purchase after run
 1, never more than three runs with neither a purchase nor a new best, and Aim bought by run 7 with
 at least five runs played with it before the post, because the slice exists to show Aim changing
-how the player thinks (`POND_TARGETS` in `rules/economy.ts`). `test/economy.test.ts` recomputes the economy from the
+how the player thinks (`TARGETS` in `rules/economy.ts`). `test/economy.test.ts` recomputes the economy from the
 physics table and fails if the committed numbers differ, and replays the scripted buyer.
+
+**As built for the lake (C3).** The same search and the same buyer, per stage. The lake's targets:
+finish in 12 to 20 runs, the Reflector bought by run 7 with at least five runs played with it,
+and the same first-purchase and longest-wait rules. Each stage keeps its own spray, so the pond's
+leftovers do not buy half the lake. The buyer finishes the lake on run 14 and buys the Reflector
+after run 7; the table and its purchases are in `spikes/water-big-wave/REPORT.md`. The test also
+checks that each stage's new idea is needed: with every other level owned and without it, the
+finish stays dry from every aim point the sweep tried.
 
 ## 7. Look, sound, controls
 
@@ -193,24 +215,35 @@ games/big-wave/src/
   the score card waits for the read that follows the final step.
 - GPU results differ slightly between machines. Compare against finish lines and flags with a
   margin of half a cell of height, and show run-up rounded to the stage's display precision.
-- Save (version 1): stage, currency, owned levels, bests, the list of terrain edits per stage.
-  The water itself is never saved; a run in flight is abandoned on quit.
-- `window.__test` adds `drop(x, y)`, `finishRun()` (steps to the end with no rendering between)
-  and `lastRun()`.
+- Save (version 2 since C3): the stage being played and one record per stage reached (spray,
+  owned levels, best, flags, runs, aim point). Version 1 saves (the pond alone) migrate. Terrain
+  edits join it when drawing does. The water itself is never saved; a run in flight is abandoned
+  on quit.
+- `window.__test` adds `drop(x, y)`, `finishRun()` (steps to the end with no rendering between),
+  `lastRun()`, `stage(key)` (travel, as the buttons do) and `restore(save)` (load a save in memory,
+  for screenshots of later stages).
+- Stages are loaded one at a time: moving between them (from the done card, or the travel button
+  between runs) disposes the stage's solver and scene and builds the next.
 
 Tests:
 
-- `test/progress.test.ts`: buying, flags, the finish, save and load (refunds and stage unlocks
-  come with C3's tools and stages).
-- `test/setup.test.ts`: each upgrade level produces the solver inputs the shop says it does;
-  dt is stable for the biggest splash; the stage hash ignores display and pacing fields.
+- `test/progress.test.ts`: buying, flags, the finish, save and load, the version 1 to 2
+  migration, stage unlocks (refunds come with drawing).
+- `test/setup.test.ts`, for every stage: each upgrade level produces the solver inputs the shop
+  says it does; dt is stable for the biggest splash and the depth guard trips before it is not; the
+  stage hash ignores display and pacing fields. Also the lake's buoy line and the reflector walls.
 - `test/run.test.ts`: the run state machine (fall, solver steps, speed schedule, skip, aim).
-- `test/economy.test.ts` (built in C2 for the pond): the economy equals what the script makes of
-  the physics table, and the scripted buyer meets the pacing targets.
+- `test/economy.test.ts`, for every stage: the economy equals what the script makes of the
+  physics table, the scripted buyer meets the pacing targets, there are no dead ends, and the
+  stage's new idea is needed.
 - `test/smoke.cjs`: a drop from the keyboard, one from the mouse with Skip, the shop, a reload;
   every run's GPU run-up against `WaterRef`'s number for the same set-up; a scripted player who
-  buys what the sweep's buyer bought and finishes the pond. Screenshots: out/aim.png,
-  out/wave.png, out/card.png, out/shop.png, out/smoke.png (the stage-done card).
+  buys what the sweep's buyer bought and finishes the pond; then the travel button to the lake, a
+  click past the buoy line, the lake's shop, a lake run against the sweep, a reload that comes back
+  to the lake, and the scripted player finishing the lake. Screenshots: out/aim.png,
+  out/wave.png, out/card.png, out/shop.png, out/pause.png, out/smoke.png (the pond's done card),
+  out/post.png, out/lake-aim.png, out/lake-shop.png, out/lake-wave.png, out/lake-reflector.png,
+  out/lake-done.png.
 
 ## 9. Milestones
 
