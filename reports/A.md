@@ -261,3 +261,12 @@ The post path was also run once with real three.js in headless Chromium (a tempo
 template, not committed): the inverted image came out at 427x240 with hard pixel edges and no page errors.
 
 **Not verified:** speed on a real GPU.
+
+## CI: faster, and a newer push cancels the older run (15 Dec 2026)
+
+- The browser install no longer runs apt (`--with-deps`), which only added fonts and sometimes spent 6 minutes
+  on a slow Ubuntu mirror; it installs system packages only if Chromium cannot start. A run is about 2 minutes.
+- A new push to a pull request cancels that pull request's run still in progress, so ten sessions do not queue
+  behind stale runs. Runs on main always finish. A cancelled run shows as "cancelled", not failed: look at the
+  newest run.
+- Nothing changes for games.
