@@ -378,7 +378,7 @@ const menu = mountPauseMenu({
   platform,
   audio,
   input,
-  extra: [liveRow, titleRow, newRow],
+  extra: [liveRow, newRow, titleRow],
   button: !reel,
   onPause: (p) => {
     paused = p;

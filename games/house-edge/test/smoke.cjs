@@ -210,6 +210,89 @@ withPage(
     await adv(2);
     s = await snap();
     check(s.phase === 'nightIntro' && s.logLength === 0, `"Sit down again" starts a new run (${s.phase})`);
+    await page.evaluate(() => window.__test.toTitle());
+    const demoButtons = await page.evaluate(() => window.__test.titleButtons());
+    check(!demoButtons.some((b) => /shift/i.test(b)), `the demo cut offers no Graveyard Shift (${demoButtons.join(' | ')})`);
+
+    // Graveyard Shift: from the title, the day's shift, its own save slot, played to the end at real timing
+    const DAY = '2026-12-15';
+    const shiftUrl = () => page.url().replace(/\?.*/, `?test=1&day=${DAY}`);
+    await page.goto(shiftUrl());
+    await page.waitForFunction(() => window.__test && window.__test.snapshot().mode === 'play', null, { timeout: 30000 });
+    const campaign = (await snap()).campaignSaved;
+    const campaignState = await page.evaluate(() => window.__test.state());
+    await page.evaluate(() => window.__test.toTitle());
+    let buttons = await page.evaluate(() => window.__test.titleButtons());
+    check((await snap()).mode === 'title' && buttons.includes('Graveyard Shift'), `the title offers the Graveyard Shift (${buttons.join(' | ')})`);
+    const tableHidden = await page.evaluate(() => [...document.querySelectorAll('#ui > .stamps, #ui > .papers, #ui > .status')].every((e) => getComputedStyle(e).display === 'none'));
+    check(tableHidden, 'nothing of the table shows under the title');
+    await page.evaluate(() => [...document.querySelectorAll('.overlay.title button')].find((b) => b.textContent === 'Graveyard Shift').click());
+    await adv(2);
+    s = await snap();
+    let cardText = await page.evaluate(() => document.querySelector('.card')?.innerText ?? '');
+    check(
+      s.runMode === 'graveyard' && s.phase === 'nightIntro' && s.wick === 120 && s.fingers === 2 && s.shift.board === `graveyard-${DAY}` && s.shift.dailyTaken === DAY,
+      `the day's shift starts on its card with 2 fingers and 120 wick, on the day's board (${s.runMode}, ${s.phase}, ${s.fingers}, ${s.wick}, ${s.shift.board})`,
+    );
+    check(cardText.toLowerCase().includes(`graveyard shift · ${DAY}`) && /today's tables/i.test(cardText), `the shift card names the day (${cardText.replace(/\s+/g, ' ').slice(0, 80)})`);
+    await adv(40); // the card ignores keys for its first moments
+    await page.screenshot({ path: out('shift-intro.png') });
+    await page.keyboard.press('Enter');
+    await adv(2);
+    await page.keyboard.down('Space');
+    await adv(70);
+    await page.keyboard.up('Space');
+    await adv(40);
+    s = await snap();
+    const statusText = await page.evaluate(() => document.querySelector('.status')?.innerText ?? '');
+    check(s.phase === 'case' && s.looks > 0 && /Graveyard Shift · table 1/.test(statusText), `the shift plays its first table (${s.looks} looks; "${statusText.replace(/\s+/g, ' ')}")`);
+    await page.screenshot({ path: out('shift-case.png') });
+
+    // save, reload, and come back to the shift: the same table; the campaign slot never moved
+    const shiftBefore = await page.evaluate(() => window.__test.state());
+    await page.evaluate(() => window.__test.flush());
+    await page.goto(shiftUrl());
+    await page.waitForFunction(() => window.__test && window.__test.snapshot().mode === 'play', null, { timeout: 30000 });
+    s = await snap();
+    check(s.runMode === 'campaign' && JSON.stringify(await page.evaluate(() => window.__test.state())) === JSON.stringify(campaignState), 'a shift leaves the campaign run as it was');
+    check(s.shift.saved === 0 && s.shift.board === `graveyard-${DAY}`, `the shift waits in its own slot (${JSON.stringify(s.shift)})`);
+    await page.evaluate(() => window.__test.resumeShift());
+    await adv(2);
+    check(JSON.stringify(await page.evaluate(() => window.__test.state())) === JSON.stringify(shiftBefore), 'the shift resumes mid-table exactly');
+
+    // the careful player at real timing until the last finger goes
+    const shiftRun = await page.evaluate(() => window.__test.drive('careful', 'hold', 3));
+    await adv(30);
+    s = await snap();
+    cardText = await page.evaluate(() => document.querySelector('.card')?.innerText ?? '');
+    check(
+      s.phase === 'done' && s.fingers === 0 && s.shift.settled && s.shift.best === s.marks && s.marks >= 1,
+      `the careful player's shift ends with the last finger: ${s.marks} tables cleared in ${shiftRun.cases.length} cases, median ${shiftRun.median.toFixed(1)} s each`,
+    );
+    check(cardText.includes(`Tables cleared: ${s.marks}`) && /best shift yet/.test(cardText) && !/board/.test(cardText), `the end card gives the score and the best; the web build sends no board (${cardText.replace(/\s+/g, ' ').slice(0, 120)})`);
+    check(!s.shift.sent, 'the web platform has no leaderboard');
+    const wantAch = [['SHIFT_10', 10], ['SHIFT_25', 25], ['SHIFT_50', 50]].filter(([, n]) => s.marks >= n).map(([a]) => a);
+    check(wantAch.every((a) => s.achievements.includes(a)) && !s.achievements.includes('CAMPAIGN_DONE'), `the shift's achievements unlock (${s.achievements.join(', ') || 'none'})`);
+    await page.screenshot({ path: out('shift-done.png') });
+    const scored = s.marks;
+
+    // after the day's shift, another is practice; the title then offers both runs and shows the best
+    await page.click('.card .card-btn:not(.ghost)');
+    await adv(2);
+    s = await snap();
+    cardText = await page.evaluate(() => document.querySelector('.card')?.innerText ?? '');
+    check(s.runMode === 'graveyard' && s.phase === 'nightIntro' && s.shift.board === null && /practice/i.test(cardText), `"Another shift" the same day is practice, off the board (${s.shift.board})`);
+    await page.evaluate(() => window.__test.toTitle());
+    buttons = await page.evaluate(() => window.__test.titleButtons());
+    const titleText = await page.evaluate(() => document.querySelector('.overlay.title')?.innerText ?? '');
+    check(buttons.some((b) => /^Continue: Night/.test(b)) && buttons.includes('Back to the shift: 0 cleared') && titleText.includes(`Best shift so far: ${scored}`), `the title offers both runs and the best (${buttons.join(' | ')})`);
+    await page.screenshot({ path: out('shift-title.png') });
+    await page.evaluate(() => [...document.querySelectorAll('.overlay.title button')].find((b) => /^Continue/.test(b.textContent)).click());
+    await adv(2);
+    s = await snap();
+    check(s.runMode === 'campaign' && s.mode === 'play' && s.night === campaign.night && s.caseIndex === campaign.caseIndex, `Continue goes back to the campaign where it was (night ${s.night}, table ${s.caseIndex + 1})`);
+    const rows = (await page.evaluate(() => window.__test.menu())).items.map((i) => i.label);
+    check(rows.includes('To the title'), 'the pause menu has a way back to the title');
 
     // the two reels still end as their scripts say (seeds picked with the rules: see src/reels.ts)
     for (const [name, last, expect] of [
