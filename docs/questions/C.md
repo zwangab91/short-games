@@ -51,17 +51,14 @@ a skipped run scores exactly what a watched run scores and the sweep's numbers s
 - **If you want a true early end:** the rules need a peak detector and the score card would show
   a run-up the solver did not finish, which can differ from a watched run. I would not.
 
-### 5. No pause menu yet
-
-The kit has no pause menu yet (Session A). Big Wave has nothing to pause between runs; during a
-run, the wave keeps going. When the kit's pause lands, Big Wave will use it.
-
-### 6. Still open from the spec
+### 5. Still open from the spec
 
 The title, and whether the last stage's cause is named. No default needed until C4.
 
 ## For Session I
 
-`@short/water`'s API is unchanged since C1 merged. One addition, nothing removed: `createTerrain`
+`@short/water`'s API is unchanged since C1 merged. Two additions, nothing removed: `createTerrain`
 takes an optional `marks` list and `setTerrainMarks(mesh, marks)` changes it (contour lines at a
-bed height, for a best-run line or a target). `docs/water-core.md`, section 5 has the signature.
+bed height, for a best-run line or a target), and `createWaterSurface` takes `normalScale`, which
+steepens the shading of small waves without moving the surface (Big Wave uses 4).
+`docs/water-core.md`, section 5 has the signatures.

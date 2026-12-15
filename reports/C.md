@@ -82,6 +82,8 @@ What works:
 - Saves through the kit (`createSave`, version 1): spray, levels, best, flags, runs, the aim point.
   The water is never saved; a reload never re-rolls anything (there is no randomness in play).
 - Keyboard, mouse and gamepad, through the kit's input. Prompts follow the last device used.
+- The kit's pause and settings menu (Escape, the pad's Start, the round button, the Steam overlay,
+  hiding the page). While it is open the wave stops; the render-scale setting applies.
   Sound is synthesized in code (a plop scaled to the stone, a bell for a flag, a tick for a
   purchase): no audio files.
 - 52 player-facing strings, all `ai-draft`.
@@ -105,6 +107,7 @@ What I verified, and how:
 | The run state machine: fall, exact solver step count, speed schedule, skip, aim | `test/run.test.ts` | passes |
 | Economy equals the script's output; scripted buyer meets the targets; Aim needed for the post | `test/economy.test.ts` | passes |
 | One run from the keyboard, one from the mouse with Skip, one from a simulated gamepad, the shop, a reload | `test/smoke.cjs` | all pass; Skip gives the identical run-up |
+| Escape mid-wave opens the kit's menu and freezes the solver; Escape resumes | smoke | passes; screenshot `out/pause.png` |
 | GPU run-up against the CPU sweep, every run of a full playthrough | smoke | 13 of 13 identical (difference 0.0000 m) |
 | A scripted player finishes the pond | smoke | finished on run 13, the same run as the CPU design |
 | The demo file from file://, real frame loop, no test hooks | by hand, headless | played a run to the score card; no network requests |
@@ -132,7 +135,7 @@ minutes, not the spec's 10. That is owner question 3 in `docs/questions/C.md`. T
 seconds, not headless frame times.
 
 Screenshots, looked at: `games/big-wave/out/aim.png` (start), `wave.png` (the pebble's ring
-crossing the pond), `card.png` (score card, best line on the beach), `shop.png`, `smoke.png`
+crossing the pond), `card.png` (score card, best line on the beach), `shop.png`, `pause.png`, `smoke.png`
 (pond done after the boulder), `post.png` (close on the head of the cove: the post's band and the
 flag gold, the best line, the wet sand). Changes made after looking: the camera pulled back so the drop
 point and the beach are both in frame; the water's shading slopes steepened x4 (`normalScale`;
@@ -148,8 +151,8 @@ What only a person can check (gate G1):
 - A real gamepad and the Steam Deck: the wiring is tested with a simulated pad only.
 - How the water looks in motion. Stills only here.
 
-Not done in C2: a pause menu (the kit has none yet; question 5), touch play (desktop only for
-now, as the spec says).
+Not done in C2: touch play (desktop only for now, as the spec says; the menu's round button works
+by touch, the pond does not yet).
 
 Owner questions with the defaults taken: `docs/questions/C.md` (pond size, stone names, run length,
-Skip, pause).
+Skip).

@@ -1,7 +1,7 @@
 /* Big Wave smoke test: opens the built game in headless Chromium (software WebGL), checks one run
    against the tuning sweep (the CPU solver on the same pond), drives every input path once, then
    lets a scripted player finish the pond the way the sweep's scripted buyer did.
-   Screenshots: out/aim.png, out/wave.png, out/card.png, out/shop.png, out/smoke.png (stage done),
+   Screenshots: out/aim.png, out/wave.png, out/card.png, out/shop.png, out/pause.png, out/smoke.png (stage done),
    out/post.png (the wetted post, close).
    Times reported are game time (steps / 60), never headless frame times. */
 const path = require('path');
@@ -57,6 +57,18 @@ withPage(
     await T(() => window.__test.advance(40));
     const sk = await T(() => window.__test.snapshot());
     check(sk.phase === 'sim', 'the Drop button drops');
+
+    // ---- the kit's pause menu, mid-wave: Escape opens it, the water stops, Escape resumes ----
+    await page.keyboard.press('Escape');
+    const m1 = await T(() => window.__test.menu());
+    await T(() => window.__test.advance(30));
+    const frozen = await T(() => window.__test.snapshot());
+    check(m1.open && frozen.solved === sk.solved && frozen.simSteps === sk.simSteps, `Escape pauses mid-wave (menu rows: ${m1.items.map((i) => i.id).join(', ')}; solver steps stay at ${frozen.simSteps})`);
+    await page.screenshot({ path: out('pause.png') });
+    await page.keyboard.press('Escape');
+    await T(() => window.__test.advance(2));
+    const resumed = await T(() => window.__test.snapshot());
+    check(!(await T(() => window.__test.menu().open)) && resumed.simSteps > sk.simSteps, 'Escape again resumes the wave');
     await page.click('.bw-main[data-act="skip"]');
     let skipSteps = 0;
     for (; skipSteps < 400; skipSteps++) {

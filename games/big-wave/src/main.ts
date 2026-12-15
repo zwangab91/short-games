@@ -1,5 +1,17 @@
 import * as THREE from 'three';
-import { createAudio, createInput, createLoop, createSave, createStrings, getPlatform, type StringTable } from '@short/kit';
+import {
+  createAudio,
+  createInput,
+  createLoop,
+  createSave,
+  createSettings,
+  createStrings,
+  getPlatform,
+  kitStrings,
+  mountPauseMenu,
+  type Settings,
+  type StringTable,
+} from '@short/kit';
 import { WaterSim } from '@short/water';
 import table from '../content/strings.en.json';
 import tuning from '../content/tuning/pond.json';
@@ -22,7 +34,9 @@ const HZ = 60;
 const STEP = 1 / HZ;
 
 const platform = getPlatform({ game: 'big-wave' });
-const t = createStrings(table as StringTable, (key) => console.error('missing string: ' + key));
+// One t() for the game's lines and the kit's pause menu.
+const t = createStrings({ ...kitStrings, ...(table as StringTable) }, (key) => console.error('missing string: ' + key));
+const settings = await createSettings(platform, 'big-wave');
 const stage = POND;
 const bed = stageBed(stage);
 const econ = tuning.economy as Economy;
@@ -142,8 +156,24 @@ function readLive(): void {
   });
 }
 
+/* ---- pause and settings: Escape, the pad's Start, the round button, the Steam overlay or hiding the
+   page open the kit's menu. While it is open the rules and the wave stop; drawing goes on. ---- */
+let paused = false;
+const menu = mountPauseMenu({
+  root: document.body,
+  t,
+  settings,
+  platform,
+  audio,
+  input,
+  onPause: (p) => {
+    paused = p;
+  },
+});
+
 /* ---- one fixed step ---- */
 function update(): void {
+  if (paused) return;
   input.poll();
   while (uiQueue.length) applyUi(uiQueue.shift()!);
   const canAim = progress.owned.aim > 0;
@@ -202,11 +232,13 @@ function update(): void {
 function resize(): void {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // the player's render-scale setting: fewer pixels on weak hardware
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * settings.get().renderScale);
   renderer.setSize(w, h, false);
   view.resize(w, h);
 }
 window.addEventListener('resize', resize);
+settings.onChange(resize);
 resize();
 
 function draw(alpha = 0): void {
@@ -275,6 +307,13 @@ const hook = {
     uiQueue.push(a);
     loop.advance(1);
     draw();
+  },
+  /** The pause menu: open or not, its rows, and which has focus. */
+  menu(): ReturnType<typeof menu.describe> {
+    return menu.describe();
+  },
+  settings(): Settings {
+    return settings.get();
   },
   economy: econ,
   reference: tuning.reference,
