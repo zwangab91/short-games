@@ -182,3 +182,55 @@ Done so far:
   matches it run for run (all 12 run-ups identical to the CPU sweep). `demos/big-wave.html` is
   rewritten with this tuning.
 
+- **The lake (stage 2) is playable, after the pond.** Finishing the pond opens it ("On to the
+  lake" on the done card, or a travel button between runs; the pond stays open from the lake).
+  160 x 160 cells of 3 m, 20 m deep, five falls from a 4,000 m^3 rockfall to a 64,000 m^3
+  hillside, Aim owned from the start, flags at 3.1 m and 6.0 m, the boathouse at 10.4 m.
+  New idea: **the Reflector**, a parabolic wall that stands behind the drop point and follows the
+  aim marker, three levels. A buoy line keeps drops 42 m off the beach, because without it the
+  best drop is the foot of the beach, where the reflector changes nothing (measured; owner
+  question 8). Owner questions 6 to 9 in `docs/questions/C.md` cover the lake's size and finish
+  height (10.4 m, not 15 m), the helper in place of wall drawing, the buoy line, and separate spray
+  per stage; each has a default and the game uses it.
+- **Its numbers come from the sweep, like the pond's.** `spikes/water-big-wave/sweep.mjs lake`
+  (now parallel: 4 workers, 344 s; it reproduces the pond's table byte for byte) runs WaterRef on
+  the lake's grid for every fall, impact and reflector level from 28 aim points; `economy.mjs lake`
+  chose the costs (Mass 20, 70, 245, 860; Impact 120, 420; Reflector 40, 140, 490) against the
+  lake's targets. Best run-up with everything but the reflector: 9.3 m, and the boathouse stays dry
+  from every aim point; with it: x1.05, x1.12, x1.29 by level, 12.0 m at most.
+- **Save version 2:** one record per stage. A version 1 save (the pond alone) migrates; tested.
+
+Checks run for the lake (15 December 2026, in this container):
+
+| Check | Result |
+|---|---|
+| `npx vitest run games/big-wave` | 37 tests pass, both stages: economy equals the script's, buyer meets the targets, no dead ends, the reflector is needed, setup per stage, save migration |
+| `npm run smoke -w games/big-wave` | 45 checks pass; screenshots below looked at |
+| GPU against the CPU sweep | Every run-up identical, all 12 pond runs and all 14 lake runs |
+| Scripted player on the GPU | Finishes the pond on run 12 and the lake on run 14, the runs the CPU buyer finished on |
+| Game time per lake run at the normal playback speed | 23.3 s (5.1 min of watching for the lake, plus aiming and shopping) |
+
+The lake as the scripted player went (GPU run-up = CPU sweep on every row):
+
+| Run | Mass | Impact | Reflector | Run-up (m) | Spray earned |
+|---|---|---|---|---|---|
+| 1 | 0 | 0 | 0 | 0.48 | 20 |
+| 2 to 3 | 1 | 0 | 0 | 1.04 | 43 |
+| 4 to 6 | 2 | 0 | 0 | 2.13 | 87 |
+| 7 | 3 | 0 | 0 | 3.99 | 203 (flag 1) |
+| 8 | 3 | 1 | 1 | 5.29 | 216 |
+| 9 to 11 | 3 | 1 | 2 | 6.05 | 247 |
+| 12 to 13 | 4 | 1 | 2 | 8.97 | 446 (flag 2), 366 |
+| 14 | 4 | 1 | 3 | 11.18 | 456 (the boathouse) |
+
+Screenshots in `games/big-wave/out/` (made by the smoke test, not committed): `smoke.png` (the
+pond's done card with "On to the lake"), `lake-aim.png`, `lake-shop.png`, `lake-wave.png`,
+`lake-reflector.png` (walls behind the drop), `lake-done.png`.
+
+What a person still has to check: whether the lake's waves read at the size they are on a real
+screen (the shading is steepened for small falls, display only); the lake's length (about 14 runs,
+5 minutes of watching against the spec's 25 minutes; owner question 3 applies); real GPU speed on a
+160 x 160 grid at dt 40 ms.
+
+Not done in C3 tonight: wall drawing and erasing with refunds, the funnel and dredge tool, the
+fjord.

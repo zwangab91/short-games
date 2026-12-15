@@ -332,6 +332,7 @@ function draw(alpha = 0): void {
   else view.setStone(null, 0);
   view.setFlags(progress.flags);
   view.setBest(progress.best);
+  view.setMass(progress.owned.mass);
   view.tick(STEP);
   renderer.render(view.scene, view.camera);
   hud.render({

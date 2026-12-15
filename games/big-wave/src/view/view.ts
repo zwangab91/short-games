@@ -14,6 +14,8 @@ export interface View {
   setStone(splash: Splash | null, fraction: number): void;
   setFlags(wet: boolean[]): void;
   setBest(runUp: number | null): void;
+  /** The Mass level of the stone in play: sets how strongly waves are shaded. */
+  setMass(level: number): void;
   /** Cell under a pointer in -1..1 coordinates, on the still water plane; null off the pond. */
   pick(nx: number, ny: number): [number, number] | null;
   tick(seconds: number): void;
@@ -26,14 +28,19 @@ export interface View {
 interface Look {
   range: [number, number];
   depthScale: number;
+  /**
+   * Steepens the shading of waves (display only), per Mass level: a lake's first waves are low for
+   * their depth and far from the camera, its last ones are tall; this keeps both readable.
+   */
+  normalScale: number[];
   /** Camera position and target as fractions of the stage's width and depth; heights in pond metres (times k). */
   eye: [number, number, number];
   target: [number, number, number];
   fog: [number, number];
 }
 const LOOKS: Record<StageKey, Look> = {
-  pond: { range: [-0.55, 1.1], depthScale: 0.35, eye: [-0.41, 13, -0.4], target: [0.54, -1.3, 0.54], fog: [26, 60] },
-  lake: { range: [-19, 32], depthScale: 9, eye: [-0.126, 7.67, 1.174], target: [0.692, -1, 0.398], fog: [30, 70] },
+  pond: { range: [-0.55, 1.1], depthScale: 0.35, normalScale: [4], eye: [-0.41, 13, -0.4], target: [0.54, -1.3, 0.54], fog: [26, 60] },
+  lake: { range: [-19, 32], depthScale: 9, normalScale: [40, 28, 20, 14, 10], eye: [-0.126, 7.67, 1.174], target: [0.692, -1, 0.398], fog: [30, 70] },
 };
 const POND_WIDTH = 15.9;
 
@@ -66,7 +73,7 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
     rock: 0x8f887a,
     wetDarkness: 0.6,
   });
-  const water = createWaterSurface(sim, { color: 0x1f6f94, shallowColor: 0x6fd0c8, depthScale: look.depthScale, normalScale: 4 });
+  const water = createWaterSurface(sim, { color: 0x1f6f94, shallowColor: 0x6fd0c8, depthScale: look.depthScale, normalScale: look.normalScale[0] });
   scene.add(terrain, water);
   scene.add(new THREE.HemisphereLight(0xeaf4ff, 0x6b6450, 1.6));
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
@@ -193,6 +200,10 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
           (band.material as THREE.MeshLambertMaterial).color.set(wet[i] ? 0xf2c230 : 0xd94a3a);
         }
       });
+    },
+    setMass(level) {
+      const n = look.normalScale;
+      (water.material as THREE.ShaderMaterial).uniforms.normalScale!.value = n[Math.min(level, n.length - 1)]!;
     },
     setBest(runUp) {
       setTerrainMarks(terrain, runUp === null ? [] : [{ height: stage.level + runUp, color: 0xffffff, region: stage.targetShore }]);
