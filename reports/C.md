@@ -52,3 +52,6 @@ until the owner's hardware check.
 What only a person can check: frame rate on real hardware (target 512 x 512 at up to 4 steps a
 frame at 60 fps), whether the water looks good in motion, the demo by touch on a phone (many phone
 GPUs lack float render targets; `WaterSim.supported` returns false and the demo says so).
+
+C1 merged to main on 15 December 2026 as `6d45746` (pull request #5), with `npm run check` and CI
+green. Session I can start.
