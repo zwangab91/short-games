@@ -1,0 +1,218 @@
+# 02. Big Wave
+
+Codename `big-wave`. Owned by Session C, on top of `@short/water` (`docs/water-core.md`). Working
+price $6.99. Target length 2 to 3 hours. "Big Wave" showed no exact title match in a Steam search
+on 15 December 2026; that is not a clearance.
+
+Numbers marked **measured** come from `spikes/water-ref/`. Everything about the economy is a
+**starting proposal** until the sweep tool described in section 6 has produced the tables.
+
+## 1. The game
+
+You drop a pebble in a pond and watch the ripple climb the bank. The higher it climbs, the more
+you earn. You buy a bigger stone. Then a way to aim. Then a wall to bounce the wave where you
+want it. Five stages later you are dropping something very large into an ocean to send water over
+a mountain range.
+
+It is a short incremental game (A Game About Digging A Hole is the model for length, price and
+arc) whose numbers are not a spreadsheet. The wave is a real shallow-water simulation, the score
+is the dark line it leaves on the beach, and the best upgrades are ideas about waves, not
+multipliers.
+
+## 2. Why the design leans on shape, not size
+
+Measured in the reference solver, on a 20 m deep lake with a sloping beach:
+
+- Run-up grows like splash volume to the power 0.63, and the curve keeps flattening. Sixteen
+  times the water gives 6.5 times the height at the small end (8e4 m^3: 6.8 m; 1.28e6 m^3:
+  44.2 m) and 3.3 times at the large end (3.2e5 m^3: 19.7 m; 5.12e6 m^3: 65.2 m).
+- A parabolic reflector behind the splash: x1.34 to x1.47 at the same volume.
+- A funnel toward the shore: x1.17 to x1.61.
+- Both together: x2.28 to x2.37. Matching that with volume alone would take about 3.7 times as
+  much water.
+- Doubling the volume: x1.51 to x1.74.
+- Splitting one splash into two timed halves: no gain (x1.00, x0.87).
+
+So a game that only sold bigger rocks would flatten out, which is also true of real tsunamis:
+the tallest run-up on record, 524 m at Lituya Bay in 1958, came from a rockfall into a narrow
+fjord, not from the largest wave source (from memory; check before it goes on a loading screen).
+The upgrade tree sells tools. The physics pays.
+
+## 3. One run
+
+About 20 to 40 seconds.
+
+1. **Aim.** Choose where the drop lands. Early on the spot is fixed; aiming is an upgrade.
+2. **Drop.** The object falls. On impact the water gets a mound of the object's volume.
+3. **Watch.** The simulation runs. Once the first wave has left the splash zone the game speeds
+   up by itself; the player can skip to the result once the water has passed its peak on the
+   target shore.
+4. **Score.** Run-up is the highest point of the target shore that got wet, read from the
+   solver's high-water texture, which is also what paints the beach dark. A marker shows the
+   best so far. Flags planted at set heights pay a bonus the first time each is wetted.
+5. **Shop.** Spend, or go again.
+
+Between runs the water is reset to still. Terrain the player has built stays.
+
+## 4. Stages
+
+The same solver at five scales (see "Scale" in `docs/water-core.md`). Sizes are proposals.
+
+| Stage | What falls | Cell | Grid | Still depth | Finish line |
+|---|---|---|---|---|---|
+| 1. Pond | pebble to paving slab | 0.05 m | 256 x 256 | 0.5 m | wet the post at 0.4 m |
+| 2. Lake | boulder to bus | 2 m | 256 x 256 | 20 m | 15 m, over the boathouse |
+| 3. Fjord | cliff face | 20 m | 384 x 192 | 150 m | 150 m, the tree line |
+| 4. Sea | a calving ice shelf | 200 m | 512 x 256 | 1,000 m | 600 m, over the sea wall and the town |
+| 5. The mountain | something from orbit | 500 m | 512 x 256 | 2,500 m | water on the far side of a 3,000 m ridge |
+
+Each stage is a heightfield made by a seeded generator in code plus a few hand-set features (the
+bank, an island, a narrowing). Stage 3 is where the funnel is taught, because a fjord is one.
+Stage 5 ends the game: when the first cell beyond the ridge gets wet, the run plays out in full
+and the credits follow. After that a sandbox opens with every tool and no costs.
+
+## 5. The shop
+
+Families, in the order they unlock.
+
+| Family | What it changes in the simulation | Notes |
+|---|---|---|
+| **Mass** | Splash volume, about x2 per level, about 8 levels per stage | The obvious one; diminishing by design |
+| **Impact** | A tighter, taller mound for the same volume (smaller radius, never under 2 cells) | More energy per litre |
+| **Aim** | Free choice of the drop point; later a preview of where the wavefront goes | Distance to shore and the shape of the bed start to matter |
+| **Reflector** | The player draws wall segments, up to a length budget; a helper snaps them to a parabola focused on the drop | Measured gain x1.3 to x1.5 |
+| **Funnel and dredge** | The player raises banks or lowers the bed along a stroke, up to a volume-of-earth budget | Measured gain x1.2 to x1.6; x2.3 with a reflector |
+| **Second and third stones** | More drops in one run, with a timing bar | **Only if the resonance test passes** (below) |
+| **Comforts** | Faster fast-forward, slow motion, instant replay, a ghost line of the best run | No effect on the water |
+
+Rules for the shop:
+
+- No upgrade is a hidden multiplier on the score. Each changes an input to the solver or a tool
+  the player can use. What the player sees on the beach is what the solver computed.
+- Walls and dredging persist between runs and can be erased for a full refund, so experimenting
+  is free.
+- Every stage starts with the previous stage's ideas already owned and their sizes reset.
+
+**Resonance is on trial.** The appealing idea is to pump a basin by dropping stones in rhythm with
+its sloshing. The one timing test run so far showed no gain. Before building the family, extend
+`spikes/water-ref/focus.py`: a closed pond, N equal drops spaced at the basin's sloshing period,
+against the same N drops at once. Keep the family only if four timed drops beat four at once by
+x1.5 or more. Otherwise replace it with a second reflector tier.
+
+## 6. The economy comes from the solver
+
+A starting formula, to be replaced by tuned tables:
+
+```
+spray earned = round(10 * (runUp / stageUnit) ^ 1.5) + first-time flag bonuses
+cost of level n in a family = base * 1.6 ^ n
+```
+
+Pacing targets the tuning must hit (design intent):
+
+| | Target |
+|---|---|
+| First purchase | After the first run, always |
+| First ten minutes | Something new every one or two runs |
+| Longest wait | Never more than three runs with neither a purchase nor a new best |
+| Stage lengths | Pond 10 min, Lake 25, Fjord 35, Sea 40, Mountain 30 (about 2 h 20 min), with 35 s per run |
+| Dead ends | None: every stage can be finished by a player who buys in any order |
+
+How to get there (milestone C3):
+
+1. **Sweep tool.** `water/tools/sweep.ts` runs `WaterRef` in Node on a stage's real grid and `dt`
+   for a list of set-ups (mass level, impact level, drop point, wall set, dredge set) and writes
+   `games/big-wave/content/tuning/<stage>.json`: the run-up for each. The game's tests check that
+   the GPU reproduces a sample of those within tolerance.
+2. **A scripted buyer.** A test plays each stage from that table: it always buys the purchase
+   with the best run-up gain per cost, uses the designer's reference placements for walls, and
+   counts runs. Assert the pacing targets within 20%.
+3. Adjust costs and rewards, not physics, until it passes. If a target cannot be met without
+   faking the water, change the target and say so.
+
+Tuning tables are valid only for the `dt` they were made with (`docs/water-core.md`, section 2).
+
+## 7. Look, sound, controls
+
+- A raised three-quarter camera over a small, toy-like landscape; it pulls back as the stages
+  grow. Flat-shaded terrain from a short palette, stylised water with foam on steep fronts, the
+  wet line on the beach as the star of the frame. Rendering notes are in `docs/water-core.md`.
+- No characters. A hut, a boathouse, a town of boxes: things for the water to reach.
+- Sound: a plop to a detonation across the stages, rushing water scaled to the wave, a rising
+  tone tied to run-up as the water climbs, a bell when a flag is wetted. Sources as for House
+  Edge: recorded by the owner where possible (water is easy to record), CC0 libraries, synthesis
+  for tones. Nothing generated.
+- Controls: pointer or stick to aim, one button to drop, drag to draw walls and dredge, one
+  button to fast-forward or skip. Fully playable on a gamepad and on a Steam Deck.
+- Text: very little. Upgrade names and one line each, stage names, a few prompts. About 80
+  strings, all `ai-draft` until the owner rewrites them.
+
+## 8. Implementation
+
+```
+games/big-wave/src/
+  rules/stages.ts     stage definitions: grid, cell, dt, depth, generator seed, flags, finish line
+  rules/shop.ts       families, levels, costs; what each level means as solver input
+  rules/progress.ts   currency, owned levels, bests, purchases: pure, unit-tested
+  rules/run.ts        the run as a state machine: aim, falling, simulating, settling, scored
+  sim/setup.ts        turns stage + owned upgrades + terrain edits into WaterSim calls
+  view/               terrain, water, objects, camera, flags, the best-run marker
+  ui/                 shop, score card, stage card
+  main.ts
+```
+
+- The rules decide when a run ends: a fixed number of solver steps after the drop for each stage
+  (long enough for the wave to reach the shore and fall back), or earlier if the player skips
+  after the peak. Do not end runs on a wall-clock timer.
+- Run-up comes from `WaterSim.stats({ region: targetShore })`. Reads arrive a frame or two late;
+  the score card waits for the read that follows the final step.
+- GPU results differ slightly between machines. Compare against finish lines and flags with a
+  margin of half a cell of height, and show run-up rounded to the stage's display precision.
+- Save (version 1): stage, currency, owned levels, bests, the list of terrain edits per stage.
+  The water itself is never saved; a run in flight is abandoned on quit.
+- `window.__test` adds `drop(x, y)`, `finishRun()` (steps to the end with no rendering between)
+  and `lastRun()`.
+
+Tests:
+
+- `test/progress.test.ts`: buying, refunds, stage unlocks, save and migrate.
+- `test/setup.test.ts`: each upgrade level produces the solver inputs the shop says it does.
+- `test/economy.test.ts` (C3): the scripted buyer against the tuning tables.
+- `test/smoke.cjs`: a scripted drop on the pond; run-up within tolerance of `WaterRef`'s number
+  for the same set-up; screenshots at impact, at peak and at the score card.
+
+## 9. Milestones
+
+**C2. The slice: the pond.** Fixed drop point, then aiming; the wave; the wet line and the best
+marker; run-up measured and shown; rewards; a shop with six purchases (three of Mass, two of
+Impact, Aim); two flags and the finish post; auto fast-forward and skip; save; pause when the kit
+has it.
+Done when the owner can play ten minutes from a link or `npm run dev` and finish the pond, the
+smoke test passes, and the report gives seconds per run and the purchases a scripted player made.
+This is gate G1: does the owner want one more run?
+
+**C3. Economy, lake, fjord.** The sweep tool and tuning tables, the scripted buyer test, the
+reflector and funnel tools with drawing and erasing, stages 2 and 3, the resonance test and its
+verdict.
+
+**C4. Sea, mountain, ending, sandbox, demo.** Stages 4 and 5, the ending, the sandbox, sound,
+camera work, the demo cut (the pond and the lake up to its first reflector), reel scripts, store
+screenshots. Then the release content check. This is gate G2.
+
+## 10. Risks and open questions
+
+- **A toy, not a game.** If the pond is fun for three minutes and then only bigger, the game
+  fails. The slice has to show the first idea-upgrade (Aim) changing how the player thinks.
+- **Incrementals are crowded.** 54 idle games reached Steam in a single week in August 2026. The
+  simulation and the beach line are the difference; if they do not read in a five-second clip,
+  the store page will not carry it.
+- **Speed on real hardware is unmeasured.** The owner's first hardware check covers it. Keep the
+  256 x 256 fallback.
+- **Run length.** 35 seconds per run is a guess. If watching the wave is the dull part, shorten
+  the basin, not the physics.
+- **The late stages may not look bigger.** A sea at 200 m cells can look like the pond. Scale has
+  to be sold by the things the water reaches and by the camera.
+- **Phones.** The browser demo is desktop-only for now: many phones cannot run the solver
+  (`docs/water-core.md`, section 8).
+- **For the owner:** the title; whether the last stage's cause is named (an asteroid has a tone
+  that a pebble does not).

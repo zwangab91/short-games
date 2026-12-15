@@ -1,0 +1,3 @@
+{
+  "hud.line": { "text": "template · step {step} · {where}", "by": "ai-draft", "note": "Debug line. Not shipped in any game." }
+}

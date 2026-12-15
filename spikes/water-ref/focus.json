@@ -1,0 +1,18 @@
+{
+ "8e+04": {
+  "baseline": 6.833333333333336,
+  "reflector": 9.166666666666668,
+  "funnel": 8.0,
+  "reflector + funnel": 16.16666666666667,
+  "same volume as two halves, second after 17 s": 6.833333333333336,
+  "twice the volume in one splash": 10.333333333333336
+ },
+ "3e+05": {
+  "baseline": 17.333333333333336,
+  "reflector": 25.5,
+  "funnel": 27.833333333333336,
+  "reflector + funnel": 39.5,
+  "same volume as two halves, second after 17 s": 15.0,
+  "twice the volume in one splash": 30.166666666666664
+ }
+}

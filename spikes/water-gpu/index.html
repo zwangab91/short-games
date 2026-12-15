@@ -1,0 +1,108 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Water core: GPU solver vs reference</title>
+<canvas id="c" width="64" height="64"></canvas>
+<pre id="out">running…</pre>
+<script>
+/* GPU port of spikes/water-ref/water_ref.py. WebGL2 + EXT_color_buffer_float, three passes per step.
+   State texture (RGBA32F): R = depth, G = flux through the +x face, B = flux through the +y face, A = limiter k.
+   Terrain texture (R32F): bed height.  Open with ?scene=islands32 (default). Sets window.RESULT when done. */
+const VS = `#version 300 es
+in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
+const COMMON = `#version 300 es
+precision highp float; precision highp sampler2D;
+uniform sampler2D S, T; uniform float dt, L, g, friction; uniform ivec2 N; out vec4 o;
+float bed(ivec2 c){ return texelFetch(T, c, 0).r; }
+vec4 st(ivec2 c){ return texelFetch(S, c, 0); }
+float faceDepth(float Ha, float Hb, float ba, float bb, float da, float db){
+  return (da > 0. || db > 0.) ? max(0., max(Ha, Hb) - max(ba, bb)) : 0.; }`;
+/* pass 1: accelerate the fluxes on this cell's +x and +y faces */
+const FLUX = COMMON + `
+void main(){
+  ivec2 c = ivec2(gl_FragCoord.xy); vec4 s = st(c); float b = bed(c), H = b + s.r;
+  float damp = max(0., 1. - friction * dt), fx = 0., fy = 0.;
+  if (c.x < N.x - 1){ ivec2 n = c + ivec2(1,0); float dn = st(n).r, bn = bed(n), Hn = bn + dn;
+    float a = faceDepth(H, Hn, b, bn, s.r, dn) * L; fx = a > 0. ? (s.g + dt * g * a * (H - Hn) / L) * damp : 0.; }
+  if (c.y < N.y - 1){ ivec2 n = c + ivec2(0,1); float dn = st(n).r, bn = bed(n), Hn = bn + dn;
+    float a = faceDepth(H, Hn, b, bn, s.r, dn) * L; fy = a > 0. ? (s.b + dt * g * a * (H - Hn) / L) * damp : 0.; }
+  o = vec4(s.r, fx, fy, 1.);
+}`;
+/* pass 2: limiter k so that no cell gives away more water than it holds */
+const LIMIT = COMMON + `
+void main(){
+  ivec2 c = ivec2(gl_FragCoord.xy); vec4 s = st(c);
+  float outflow = max(s.g, 0.) + max(s.b, 0.);
+  if (c.x > 0) outflow += max(-st(c - ivec2(1,0)).g, 0.);
+  if (c.y > 0) outflow += max(-st(c - ivec2(0,1)).b, 0.);
+  float k = (outflow * dt > s.r * L * L) ? s.r * L * L / (outflow * dt) : 1.;
+  o = vec4(s.r, s.g, s.b, k);
+}`;
+/* pass 3: limit each face by its donor cell, then move the water */
+const MOVE = COMMON + `
+float lim(float f, float kHere, float kThere){ return f > 0. ? f * kHere : f * kThere; }
+void main(){
+  ivec2 c = ivec2(gl_FragCoord.xy); vec4 s = st(c);
+  float fx = 0., fy = 0., net = 0.;
+  if (c.x < N.x - 1){ fx = lim(s.g, s.a, st(c + ivec2(1,0)).a); net -= fx; }
+  if (c.y < N.y - 1){ fy = lim(s.b, s.a, st(c + ivec2(0,1)).a); net -= fy; }
+  if (c.x > 0){ vec4 l = st(c - ivec2(1,0)); net += lim(l.g, l.a, s.a); }
+  if (c.y > 0){ vec4 d = st(c - ivec2(0,1)); net += lim(d.b, d.a, s.a); }
+  o = vec4(max(0., s.r + dt * net / (L * L)), fx, fy, 1.);
+}`;
+
+function run(scene){
+  const gl = document.getElementById('c').getContext('webgl2', {antialias: false});
+  const R = {webgl2: !!gl};
+  if (!gl) return R;
+  R.floatTargets = !!gl.getExtension('EXT_color_buffer_float');
+  R.renderer = gl.getParameter(gl.RENDERER);
+  if (!R.floatTargets) return R;
+  const {nx, ny, L, dt, steps, friction, level, splash} = scene;
+  const prog = (fs) => { const p = gl.createProgram();
+    for (const [t, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+    gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; };
+  const P = [prog(FLUX), prog(LIMIT), prog(MOVE)];
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const tex = (data) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, nx, ny, 0, gl.RGBA, gl.FLOAT, data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; };
+  // scene, built in float64 exactly as the reference does, then stored as float32
+  const bed = new Float64Array(nx * ny), dep = new Float64Array(nx * ny);
+  let wsum = 0; const w = new Float64Array(nx * ny); const [cx, cy, vol, rad] = splash;
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = y * nx + x;
+    bed[i] = 1.2 * Math.sin(x / 4) * Math.cos(y / 5) + 2.0; dep[i] = Math.max(0, level - bed[i]);
+    w[i] = Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * rad * rad)); wsum += w[i]; }
+  const s0 = new Float32Array(nx * ny * 4), t0 = new Float32Array(nx * ny * 4);
+  for (let i = 0; i < nx * ny; i++) { s0[4 * i] = dep[i] + vol * w[i] / (wsum * L * L); s0[4 * i + 3] = 1; t0[4 * i] = bed[i]; }
+  const T = tex(t0); let A = tex(s0), B = tex(null);
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, nx, ny);
+  const pass = (p, src, dst) => { gl.useProgram(p);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, dst, 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(gl.getUniformLocation(p, 'S'), 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T); gl.uniform1i(gl.getUniformLocation(p, 'T'), 1);
+    gl.uniform1f(gl.getUniformLocation(p, 'dt'), dt); gl.uniform1f(gl.getUniformLocation(p, 'L'), L);
+    gl.uniform1f(gl.getUniformLocation(p, 'g'), 9.81); gl.uniform1f(gl.getUniformLocation(p, 'friction'), friction);
+    gl.uniform2i(gl.getUniformLocation(p, 'N'), nx, ny); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  R.fbComplete = false;
+  const t1 = performance.now();
+  for (let i = 0; i < steps; i++) { pass(P[0], A, B); pass(P[1], B, A); pass(P[2], A, B); [A, B] = [B, A]; }
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, A, 0);
+  R.fbComplete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  const px = new Float32Array(nx * ny * 4); gl.readPixels(0, 0, nx, ny, gl.RGBA, gl.FLOAT, px);
+  R.msPerStep = (performance.now() - t1) / steps;
+  let sum = 0, max = 0, min = Infinity; for (let i = 0; i < nx * ny; i++) { const d = px[4 * i]; sum += d; if (d > max) max = d; if (d < min) min = d; }
+  R.depth_sum = sum; R.depth_max = max; R.depth_min = min; R.probes = {};
+  for (const key of Object.keys(scene.probes)) { const [x, y] = key.split(',').map(Number); R.probes[key] = px[4 * (y * nx + x)]; }
+  R.glError = gl.getError();
+  return R;
+}
+fetch('../water-ref/water_ref.json').then((r) => r.json()).then((ref) => {
+  const name = new URLSearchParams(location.search).get('scene') || 'islands32';
+  const scene = ref.scenes[name]; let R;
+  try { R = run(scene); } catch (e) { R = {error: String(e)}; }
+  R.scene = name; R.reference = {depth_sum: scene.depth_sum, depth_max: scene.depth_max, probes: scene.probes};
+  window.RESULT = R; document.getElementById('out').textContent = JSON.stringify(R, null, 1);
+}).catch((e) => { window.RESULT = {error: 'could not load reference: ' + e}; });
+</script>

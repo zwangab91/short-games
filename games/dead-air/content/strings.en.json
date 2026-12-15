@@ -1,0 +1,7 @@
+{
+  "hud.line": {
+    "text": "dead-air · step {step} · {where}",
+    "by": "ai-draft",
+    "note": "Scaffold debug line copied from the template. Replace it with the game."
+  }
+}

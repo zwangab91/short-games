@@ -1,0 +1,16 @@
+node_modules/
+dist/
+out/
+*.log
+.DS_Store
+.vite/
+
+# Owner's business notes: never commit
+PRIVATE-*.md
+
+# Steamworks SDK and credentials: licensed to the owner, never commit
+sdk/
+steamworks_sdk*/
+steam_appid.txt
+*.vdf
+.env*

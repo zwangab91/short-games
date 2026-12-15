@@ -1,0 +1,31 @@
+# Written on 15 Dec 2026 and not yet run on GitHub: expect to fix small things on the first push.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run provenance
+      - run: npm run build
+      # Browser tests load Playwright with require(); it is deliberately not in package.json (see tools/smoke-lib.cjs).
+      - name: Install the browser for smoke tests
+        run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: npm run smoke
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Design checks (balance numbers, water solver, GPU solver against the reference)
+        run: pip install numpy && npm run spikes

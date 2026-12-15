@@ -1,0 +1,11 @@
+renderer         WebKit WebGL
+WebGL2           true  float render targets true  framebuffer complete true  GL error 0
+depth sum          726.650259 reference   726.650273 ok
+depth max            1.947605 reference     1.947605 ok
+depth at 4,4         0.088227 reference     0.088226 ok
+depth at 10,12       1.387830 reference     1.387830 ok
+depth at 16,16       0.010786 reference     0.010787 ok
+depth at 25,7        0.676265 reference     0.676265 ok
+depth at 30,30       0.000000 reference     0.000000 ok
+ms per step      0.159 (software rendering in CI; not a performance number)
+GPU solver matches the reference

@@ -1,0 +1,19 @@
+{
+  "name": "@short/dead-air",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p .",
+    "smoke": "node test/smoke.cjs"
+  },
+  "dependencies": {
+    "@short/kit": "*",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0"
+  }
+}
