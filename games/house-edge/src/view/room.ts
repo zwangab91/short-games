@@ -16,7 +16,7 @@ const INTERNAL_HEIGHT = 540;
 export interface RoomFrame {
   device: DeviceId;
   gaff: string;
-  round: null | { t: number; hit: boolean; cosmetic: number };
+  round: null | { t: number; hit: boolean; cosmetic: number; index?: number };
   last: null | { hit: boolean; cosmetic: number };
   tool: null | { t: number; positive: boolean };
   /** The tally as shown (lags the rules until a round lands). */
@@ -291,7 +291,7 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
     // device pose
     if (f.tool) d.tool(f.tool.t, f.tool.positive);
     else d.tool(null, false);
-    if (f.round) d.round(f.round.t, f.round.cosmetic, f.round.hit);
+    if (f.round) d.round(f.round.t, f.round.cosmetic, f.round.hit, f.round.index ?? 0);
     else d.rest(f.last);
 
     layoutTally(f);

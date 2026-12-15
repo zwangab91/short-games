@@ -59,6 +59,8 @@ export interface Round {
   t: number;
   hit: boolean;
   cosmetic: number;
+  /** Which look at this table this is (1 for the first). The view varies the motion by it, never the outcome. */
+  index: number;
   fast: boolean;
   landed: boolean;
 }
@@ -159,7 +161,7 @@ function startRound(c: Controller, out: CtlEvent[], fast: boolean, t0: number): 
   const ev = rules(c, out, { type: 'look' });
   const looked = ev.find((e) => e.type === 'looked');
   if (!looked || looked.type !== 'looked') return false;
-  c.round = { t: t0, hit: looked.hit, cosmetic: looked.cosmetic, fast, landed: false };
+  c.round = { t: t0, hit: looked.hit, cosmetic: looked.cosmetic, index: c.run.current.looks, fast, landed: false };
   out.push({ type: 'roundStart', fast });
   return true;
 }
