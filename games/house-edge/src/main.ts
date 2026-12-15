@@ -2,6 +2,7 @@ import {
   createAudio,
   createInput,
   createLoop,
+  createReelPlayer,
   createSave,
   createSettings,
   createStrings,
@@ -10,11 +11,17 @@ import {
   makeRng,
   mountPauseMenu,
   seedFrom,
+  selectReel,
+  type ReelInfo,
   type Settings,
   type StringTable,
 } from '@short/kit';
 import table from '../content/strings.en.json';
-import { NIGHTS, cloneRun, isRunState, newRun, playNight, PLAYERS, type PlayerId, type RunState, type Verdict } from './rules';
+import { NIGHTS, cloneRun, newRun, playNight, PLAYERS, type PlayerId, type RunState, type Verdict } from './rules';
+import { earned, type AchievementId } from './game/achievements';
+import { saveSpec, type SaveData } from './game/save';
+import { DEMO_LAST_NIGHT, demoOver } from './game/demo';
+import { REELS, reelRun } from './reels';
 import { createController, step, TIMING, type Controller, type CtlEvent, type Intent } from './game/controller';
 import { makeHands, median, playTimed, type Style } from './game/drive';
 import { createRoom } from './view/room';
@@ -28,6 +35,10 @@ import { createSoundscape, defineSounds } from './view/sound';
 const params = new URLSearchParams(location.search);
 const testMode = params.has('test');
 const seedParam = params.has('seed') ? Number(params.get('seed')) >>> 0 : null;
+/** ?reel=<name> plays a reel from src/reels.ts (with test=1, frame by frame for tools/reel.cjs). */
+const reel = selectReel(REELS, location.search);
+/** The demo cut: built with VITE_DEMO=1, or ?demo=1. */
+const demo = (import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_DEMO === '1' || params.get('demo') === '1';
 const nightParam = params.has('night') ? Math.max(1, Math.min(NIGHTS.length, Number(params.get('night')) | 0)) : null;
 
 const platform = getPlatform({ game: 'house-edge' });
@@ -35,17 +46,7 @@ const platform = getPlatform({ game: 'house-edge' });
 const t = createStrings({ ...kitStrings, ...(table as StringTable) }, (key) => console.error('missing string: ' + key));
 const settings = await createSettings(platform, 'house-edge');
 
-interface SaveData {
-  run: RunState | null;
-  seenReveal: boolean;
-  liveOdds: boolean;
-}
-const store = createSave<SaveData>(platform.kv, {
-  game: 'house-edge',
-  version: 1,
-  defaults: () => ({ run: null, seenReveal: false, liveOdds: false }),
-  validate: (d) => !!d && typeof d === 'object' && ((d as SaveData).run === null || isRunState((d as SaveData).run)),
-});
+const store = createSave<SaveData>(platform.kv, saveSpec);
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const uiRoot = document.querySelector<HTMLDivElement>('#ui')!;
@@ -78,6 +79,9 @@ let ctl: Controller = createController(newRun(seedParam ?? 1));
 let mode: 'title' | 'play' = 'title';
 let paused = false;
 let liveOdds = false;
+let liveOddsUsed = false;
+/** Achievements unlocked this session (the platform keeps the real record). */
+const unlocked = new Set<AchievementId>();
 let pendingTool = false;
 let pendingNext = false;
 const latch = { watch: false, stamp: false };
@@ -88,14 +92,27 @@ let saving: Promise<void> = Promise.resolve();
 let dirty = false;
 function persist(): void {
   dirty = false;
-  const data: SaveData = { run: cloneRun(ctl.run), seenReveal: ctl.seenReveal, liveOdds };
+  if (reel) return; // a reel never touches the player's save
+  const data: SaveData = { run: cloneRun(ctl.run), seenReveal: ctl.seenReveal, liveOdds, liveOddsUsed };
   saving = saving.then(() => store.save(data)).catch((e) => console.warn('save failed', e));
+}
+
+function checkAchievements(): void {
+  if (reel) return;
+  for (const a of earned(ctl.run, { liveOddsUsed })) {
+    if (unlocked.has(a)) continue;
+    unlocked.add(a);
+    platform.unlock(a);
+  }
 }
 
 function handle(events: CtlEvent[]): void {
   sound.events(events);
   for (const e of events) {
-    if (e.type === 'rules') dirty = true;
+    if (e.type === 'rules') {
+      dirty = true;
+      checkAchievements();
+    }
     if (e.type === 'phase') {
       latch.watch = true;
       latch.stamp = true;
@@ -110,8 +127,11 @@ const hud = createHud(uiRoot, t, {
   tool: () => (pendingTool = true),
   next: () => {
     if (ctl.run.phase === 'done') return startNew();
+    if (demo && demoOver(ctl.run)) return;
     pendingNext = true;
   },
+  wishlist: () => platform.openStorePage(),
+  again: () => startNew(),
 });
 
 window.addEventListener('resize', () => room.resize());
@@ -133,7 +153,7 @@ function readIntent(): Intent {
     tool: input.pressed('tool') || pendingTool,
     choose: input.pressed('fair') ? 'fair' : input.pressed('rigged') ? 'rigged' : null,
     stampHeld: dom.stampFair ? 'fair' : dom.stampRigged ? 'rigged' : stampDown && !latch.stamp ? 'chosen' : null,
-    next: input.pressed('next') || pendingNext,
+    next: (input.pressed('next') || pendingNext) && !(demo && demoOver(ctl.run)),
   };
   pendingTool = false;
   pendingNext = false;
@@ -176,7 +196,7 @@ function draw(): void {
     reduceFlashing: settings.get().reduceFlashing,
     dt: testMode ? 1 : dt,
   });
-  hud.update(ctl, { device: lastDevice, liveOdds, labels: room.labels() });
+  hud.update(ctl, { device: lastDevice, liveOdds, labels: room.labels(), demoOver: demo && demoOver(s) });
   sound.room(mode !== 'title', s.wick / budget, s.wick > 0);
 }
 
@@ -191,6 +211,7 @@ function begin(run: RunState, seen: boolean): void {
   persist();
 }
 function startNew(): void {
+  liveOddsUsed = liveOdds;
   const seed = seedParam ?? ((Date.now() ^ (performance.now() * 1000)) >>> 0);
   begin(newRun(seed, nightParam ? { night: nightParam } : {}), ctl.seenReveal);
 }
@@ -206,6 +227,7 @@ function labelRows(): void {
 }
 function toggleLive(): void {
   liveOdds = !liveOdds;
+  if (liveOdds) liveOddsUsed = true;
   labelRows();
   persist();
 }
@@ -229,6 +251,7 @@ const menu = mountPauseMenu({
   audio,
   input,
   extra: [liveRow, newRow],
+  button: !reel,
   onPause: (p) => {
     paused = p;
     dom.stampFair = dom.stampRigged = false;
@@ -239,6 +262,14 @@ const menu = mountPauseMenu({
     latch.watch = latch.stamp = true;
   },
 });
+
+/* A reel replays its scripted input from the first step; the HUD shows unless the reel says not to,
+   but never the input prompt. */
+const player = reel ? createReelPlayer({ name: reel.name, reel: reel.reel, hz: 60, advance: (n) => loop.advance(n), draw }) : null;
+if (reel) {
+  uiRoot.classList.add('reel');
+  if (!reel.reel.hud) uiRoot.style.display = 'none';
+}
 
 // ---- the test hook. Everything it returns is serialisable.
 const hook = {
@@ -273,7 +304,11 @@ const hook = {
       steps: ctl.steps,
       logLength: s.log.length,
       liveOdds,
+      liveOddsUsed,
       paused,
+      demo,
+      demoOver: demo && demoOver(s),
+      achievements: [...unlocked],
     };
   },
   state(): RunState {
@@ -291,6 +326,7 @@ const hook = {
     if (mode === 'title') startNew();
     const log = playNight(ctl.run, policy, makeRng(seedFrom(seed, 'hands', policy)));
     ctl = createController(ctl.run, ctl.seenReveal);
+    checkAchievements();
     persist();
     draw();
     return log;
@@ -328,6 +364,14 @@ const hook = {
   settings(): Settings {
     return settings.get();
   },
+  /** Reel mode (?reel=<name>&test=1): advance to capture frame i, draw it, resolve once it is on screen. */
+  frame(i: number): Promise<void> {
+    if (!player) throw new Error('not in reel mode: open with ?reel=<name>&test=1');
+    return player.frame(i);
+  },
+  reel(): ReelInfo | null {
+    return player ? player.info : null;
+  },
   /** RGBA of one canvas pixel, measured from the bottom-left corner in canvas pixels. */
   pixel(x: number, y: number): number[] {
     draw();
@@ -341,10 +385,19 @@ const hook = {
 
 // ---- boot
 async function boot(): Promise<void> {
+  if (reel) {
+    begin(reelRun(reel.reel), false);
+    if (reel.reel.input) input.play(reel.reel.input);
+    draw();
+    if (!testMode) loop.start();
+    return;
+  }
   const { data } = await store.load();
   liveOdds = data.liveOdds;
+  liveOddsUsed = data.liveOddsUsed;
   labelRows();
-  const saved = data.run && data.run.phase !== 'done' ? data.run : null;
+  // the demo never continues a run from beyond its last night (a save from the full game)
+  const saved = data.run && data.run.phase !== 'done' && !(demo && data.run.night > DEMO_LAST_NIGHT) ? data.run : null;
   if (testMode) {
     if (seedParam !== null || !saved) startNew();
     else begin(saved, data.seenReveal);

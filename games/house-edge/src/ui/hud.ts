@@ -3,6 +3,7 @@
    black. All readable text is DOM so it stays sharp at the low render resolution and on phones. */
 import type { Translate } from '@short/kit';
 import { DEVICES, NIGHTS, RESTART_FINGERS, WATCH_COST, chalkLines, explain, gaffOf, legal, liveLine, marks, p, type Verdict } from '../rules';
+import { NIGHTS_AFTER_DEMO } from '../game/demo';
 import { TIMING, canContinue, caseOpen, type Controller } from '../game/controller';
 import type { ScreenPoint } from '../view/room';
 import { chargeSheet, explanation, fmtRate, num, placard, tipSlip, toolCard, toolReading } from './text';
@@ -15,11 +16,17 @@ export interface HudHandlers {
   stampUp(v: Verdict): void;
   tool(): void;
   next(): void;
+  /** Demo cut: open the store page. */
+  wishlist(): void;
+  /** Start a new run (the demo's last card). */
+  again(): void;
 }
 
 export interface HudExtras {
   device: InputDevice;
   liveOdds: boolean;
+  /** The demo cut has reached its end: show the wishlist card instead of the next night. */
+  demoOver?: boolean;
   labels: { honest: ScreenPoint; crooked: ScreenPoint; stack: ScreenPoint; device: ScreenPoint; candle: ScreenPoint };
 }
 
@@ -114,7 +121,11 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
   const cardBody = el('div', 'card-body', card);
   const cardSub = el('div', 'card-sub', card);
   const cardBtn = el('button', 'card-btn', card);
-  cardBtn.addEventListener('click', () => h.next());
+  cardBtn.addEventListener('click', () => (demoEnd ? h.wishlist() : h.next()));
+  const cardBtn2 = el('button', 'card-btn ghost', card);
+  cardBtn2.addEventListener('click', () => h.again());
+  show(cardBtn2, false);
+  let demoEnd = false;
   card.addEventListener('click', (e) => {
     if (e.target === card) h.next();
   });
@@ -171,7 +182,9 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
     const placeLabel = (e: HTMLElement, pt: ScreenPoint, txt: string, on: boolean) => {
       show(e, on && pt.visible);
       setText(e, txt);
-      e.style.transform = `translate(${Math.round(pt.x)}px, ${Math.round(pt.y)}px)`;
+      // keep the whole label on screen when the camera leans in (it would run off the right edge)
+      const px = Math.max(6, Math.min(pt.x, root.clientWidth - e.offsetWidth - 6));
+      e.style.transform = `translate(${Math.round(px)}px, ${Math.round(pt.y)}px)`;
     };
     const tallyOn = inTable && c.shown.looks > 0;
     placeLabel(honestLbl, x.labels.honest, `${t('chalk.honest')} ${lines.honest.toFixed(1)}`, tallyOn);
@@ -246,6 +259,13 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
         setText(cardBody, t('night.restart.body', { n: s.night }));
         setText(cardSub, '');
         setText(cardBtn, t('night.begin'));
+      } else if (x.demoOver) {
+        setText(cardKicker, t('demo.end.kicker'));
+        setText(cardTitle, t('demo.end.title'));
+        setText(cardBody, t('demo.end.body', { n: NIGHTS_AFTER_DEMO }));
+        setText(cardSub, t('night.cleared.body', { n: s.night, wick: num(s.wick) }));
+        setText(cardBtn, t('demo.end.wishlist'));
+        setText(cardBtn2, t('demo.end.again'));
       } else if (s.phase === 'nightCleared') {
         setText(cardKicker, t('night.label', { n: s.night }));
         setText(cardTitle, t('night.cleared.title'));
@@ -253,13 +273,17 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
         setText(cardSub, '');
         setText(cardBtn, t('night.cleared.next'));
       } else {
-        setText(cardKicker, '');
-        setText(cardTitle, t('done.title'));
-        setText(cardBody, t('done.body', { cases: s.log.length, right: marks(s), fingers: s.fingers }));
-        setText(cardSub, '');
+        // two endings: the House never had to sew you back together, or it did
+        const ending = s.restarts === 0 ? 'clean' : 'sewn';
+        setText(cardKicker, t('done.kicker'));
+        setText(cardTitle, t(`done.${ending}.title`));
+        setText(cardBody, t(`done.${ending}.body`));
+        setText(cardSub, t('done.ledger', { cases: s.log.length, right: marks(s), fingers: s.fingers, restarts: s.restarts }));
         setText(cardBtn, t('done.again'));
       }
-      cardBtn.disabled = s.phase !== 'done' && !canContinue(c);
+      demoEnd = !!x.demoOver;
+      show(cardBtn2, demoEnd);
+      cardBtn.disabled = s.phase !== 'done' && !demoEnd && !canContinue(c);
     }
 
     // reveal

@@ -178,9 +178,49 @@ withPage(
     check(timed.cases.length >= 3 && timed.median > 5 && timed.median < 120, `scripted hands play a night at real timing (median ${timed.median.toFixed(1)} s over ${timed.cases.length} cases)`);
     check(s.phase === 'nightCleared' || s.phase === 'nightRestart' || s.night > reloaded.night, `the night ends (${s.phase})`);
 
+    check(s.achievements.includes('NIGHT_CLEARED'), `clearing a night unlocks its achievement (${s.achievements.join(', ')})`);
+
     // something is drawn: the candle lights the room
     const [cw, ch] = await page.evaluate(() => window.__test.size());
     check(ch === 540 || ch === h, `renders at the fixed internal height (${cw}x${ch})`);
     void w;
+
+    // the last night to the end: an ending card and the campaign achievement
+    await page.goto(page.url().replace(/\?.*/, '?test=1&seed=5&night=8'));
+    await page.waitForFunction(() => window.__test && window.__test.snapshot().mode === 'play', null, { timeout: 30000 });
+    for (let i = 0; i < 12 && (await snap()).phase !== 'done'; i++) await page.evaluate((k) => window.__test.play('careful', k), i + 1);
+    await adv(30);
+    s = await snap();
+    const endText = await page.evaluate(() => document.querySelector('.card')?.innerText ?? '');
+    check(s.phase === 'done' && /debt is paid/i.test(endText) && /Tables \d+/.test(endText), `Night 8 ends on an ending card (${endText.replace(/\s+/g, ' ').slice(0, 90)})`);
+    check(s.achievements.includes('CAMPAIGN_DONE'), `finishing unlocks the campaign achievement (${s.achievements.join(', ')})`);
+    await page.screenshot({ path: out('ending.png') });
+
+    // the demo cut (?demo=1, as a VITE_DEMO=1 build): Night 3 cleared shows the wishlist card and goes no further
+    await page.goto(page.url().replace(/\?.*/, '?test=1&seed=5&night=3&demo=1'));
+    await page.waitForFunction(() => window.__test && window.__test.snapshot().mode === 'play', null, { timeout: 30000 });
+    for (let i = 0; i < 12 && (await snap()).phase !== 'nightCleared'; i++) await page.evaluate((k) => window.__test.play('careful', k), i + 1);
+    await adv(40);
+    await page.keyboard.press('Enter');
+    await adv(5);
+    s = await snap();
+    const demoText = await page.evaluate(() => document.querySelector('.card')?.innerText ?? '');
+    check(s.demoOver && s.phase === 'nightCleared' && s.night === 3 && /Wishlist/.test(demoText), `the demo stops after Night 3 on the wishlist card (${s.phase}, night ${s.night})`);
+    await page.click('.card .card-btn.ghost');
+    await adv(2);
+    s = await snap();
+    check(s.phase === 'nightIntro' && s.logLength === 0, `"Sit down again" starts a new run (${s.phase})`);
+
+    // the two reels still end as their scripts say (seeds picked with the rules: see src/reels.ts)
+    for (const [name, last, expect] of [
+      ['case', 699, (st) => st.log[1] && st.log[1].stamp === 'rigged' && st.log[1].rigged && st.log[1].usedTool && st.fingers === 5],
+      ['stamp', 429, (st) => st.log[1] && st.log[1].stamp === 'fair' && st.log[1].rigged && st.log[1].looks === 14 && st.fingers === 4],
+    ]) {
+      await page.goto(page.url().replace(/\?.*/, `?test=1&reel=${name}`));
+      await page.waitForFunction(() => window.__test && window.__test.reel(), null, { timeout: 30000 });
+      await page.evaluate((k) => window.__test.frame(k), last);
+      const st = await page.evaluate(() => window.__test.state());
+      check(!!expect(st), `the "${name}" reel ends as scripted (${JSON.stringify(st.log[1] ?? null)}, fingers ${st.fingers})`);
+    }
   },
 );
