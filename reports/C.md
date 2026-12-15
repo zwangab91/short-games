@@ -55,3 +55,104 @@ GPUs lack float render targets; `WaterSim.supported` returns false and the demo 
 
 C1 merged to main on 15 December 2026 as `6d45746` (pull request #5), with `npm run check` and CI
 green. Session I can start.
+
+## C2: the pond, playable (15 December 2026)
+
+**Status: in pull request; see the line at the end of this section for the merge.**
+
+Play it: double-click `demos/big-wave.html` (one file, no server, no network), or
+`npm run dev -w games/big-wave`. `?fresh=1` ignores the saved game.
+
+What works:
+
+- A pond (16 m x 11.2 m, 160 x 112 cells of 10 cm) with banks, a beach, a cove narrowing into the
+  beach, an island, two flags and the finish post. The camera shows the whole pond from above the
+  drop point's corner.
+- A run: choose where it lands (once Aim is bought: click the water, or move the marker with the
+  stick), drop, watch, score. The stone falls for half a second, the splash is a mound of its
+  volume, the solver runs 8 simulated seconds (1,333 steps), and playback speeds up by itself while
+  the wave crosses the pond and for the tail. Skip plays the rest at about 160 steps a frame, so a
+  skipped run scores exactly what a watched one does. The live run-up climbs at the top of the
+  screen while the wave is on the beach.
+- Run-up is the highest wet bed on the target shore, read from the solver's high-water texture
+  (the same texture that darkens the wet sand). A white line on the beach marks the best so far.
+  Flags turn gold the first time they are wetted and pay a bonus; the post finishes the pond.
+- Shop: Mass (3 levels: pebble, cobble, stone, boulder), Impact (2), Aim (1). Every level changes
+  a solver input, nothing multiplies the score.
+- Saves through the kit (`createSave`, version 1): spray, levels, best, flags, runs, the aim point.
+  The water is never saved; a reload never re-rolls anything (there is no randomness in play).
+- Keyboard, mouse and gamepad, through the kit's input. Prompts follow the last device used.
+- The kit's pause and settings menu (Escape, the pad's Start, the round button, the Steam overlay,
+  hiding the page). While it is open the wave stops; the render-scale setting applies.
+  Sound is synthesized in code (a plop scaled to the stone, a bell for a flag, a tick for a
+  purchase): no audio files.
+- 52 player-facing strings, all `ai-draft`.
+
+**Numbers come from scripts.** `npm run spike -w games/big-wave` runs the sweep
+(`spikes/water-big-wave/sweep.mjs`: `WaterRef`, the CPU twin of the reference solver, on the
+pond's real grid and dt, for every Mass and Impact level, from the fixed point and from 48 aim
+points; about 6.5 minutes) and then the economy script, which writes
+`games/big-wave/content/tuning/pond.json` and `spikes/water-big-wave/REPORT.md`.
+`test/economy.test.ts` recomputes the economy from the physics table and fails if they differ.
+The spec's starting formula (reward power 1.5, cost growth x1.6) let a player finish in 5 runs,
+because each Mass level roughly doubles the run-up; the search now also picks the power (1) and
+the growth (x3.5). Costs: Mass 20, 70, 245; Impact 120, 420; Aim 600. Flag bonuses 80 and 160.
+
+What I verified, and how:
+
+| Check | Where | Result |
+|---|---|---|
+| Buying, flags (with the half-step margin), the finish, save and load | `test/progress.test.ts` | passes |
+| Each level gives the solver input the shop says; dt stable (CFL 0.5) for the biggest, tightest splash | `test/setup.test.ts` | passes |
+| The run state machine: fall, exact solver step count, speed schedule, skip, aim | `test/run.test.ts` | passes |
+| Economy equals the script's output; scripted buyer meets the targets; Aim needed for the post | `test/economy.test.ts` | passes |
+| One run from the keyboard, one from the mouse with Skip, one from a simulated gamepad, the shop, a reload | `test/smoke.cjs` | all pass; Skip gives the identical run-up |
+| Escape mid-wave opens the kit's menu and freezes the solver; Escape resumes | smoke | passes; screenshot `out/pause.png` |
+| GPU run-up against the CPU sweep, every run of a full playthrough | smoke | 13 of 13 identical (difference 0.0000 m) |
+| A scripted player finishes the pond | smoke | finished on run 13, the same run as the CPU design |
+| The demo file from file://, real frame loop, no test hooks | by hand, headless | played a run to the score card; no network requests |
+| `npm run check` | whole repo | passes |
+
+The scripted player (buys what the sweep's buyer bought, aims at the designer's reference point
+once it owns Aim):
+
+| Run | Mass, Impact, Aim | Run-up (GPU = CPU) | Earned | Bought after it |
+|---|---|---|---|---|
+| 1 | 0, 0, 0 | 3.9 cm | 20 | Mass 1 (20) |
+| 2 | 1, 0, 0 | 7.4 cm | 37 | |
+| 3 | 1, 0, 0 | 7.4 cm | 37 | Mass 2 (70) |
+| 4 | 2, 0, 0 | 14.0 cm | 150 (first flag) | |
+| 5 to 6 | 2, 0, 0 | 14.0 cm | 70 each | Mass 3 (245) after 6 |
+| 7 | 3, 0, 0 | 27.6 cm | 298 (second flag) | Impact 1 (120) |
+| 8 to 10 | 3, 1, 0 | 31.9 cm | 160 each | Aim (600) after 10 |
+| 11 to 12 | 3, 1, 1 | 51.3 cm | 257 each | Impact 2 (420) after 12 |
+| 13 | 3, 2, 1 | 53.0 cm | 265, and the post | done |
+
+**Seconds per run:** 6.0 seconds of game time from the drop to the score card at the normal
+playback schedule (0.5 s falling, 5.5 s of wave), plus however long the player spends aiming and
+in the shop. Thirteen runs is about 1.3 minutes of watching, so the pond takes roughly 3 to 6
+minutes, not the spec's 10. That is owner question 3 in `docs/questions/C.md`. These are game
+seconds, not headless frame times.
+
+Screenshots, looked at: `games/big-wave/out/aim.png` (start), `wave.png` (the pebble's ring
+crossing the pond), `card.png` (score card, best line on the beach), `shop.png`, `pause.png`, `smoke.png`
+(pond done after the boulder), `post.png` (close on the head of the cove: the post's band and the
+flag gold, the best line, the wet sand). Changes made after looking: the camera pulled back so the drop
+point and the beach are both in frame; the water's shading slopes steepened x4 (`normalScale`;
+heights and the shoreline stay true) because a pebble's ripple was invisible; the score card
+moved off the beach to the empty corner.
+
+What only a person can check (gate G1):
+
+- **Whether you want one more run.** The question the slice exists to answer.
+- Frame rate on real hardware. The pond needs about 3 solver steps a frame at normal speed and 8 at
+  x3 on a 160 x 112 grid, far below what C1 ran headless, but no real GPU has run it.
+- The sounds: synthesized, never heard by me.
+- A real gamepad and the Steam Deck: the wiring is tested with a simulated pad only.
+- How the water looks in motion. Stills only here.
+
+Not done in C2: touch play (desktop only for now, as the spec says; the menu's round button works
+by touch, the pond does not yet).
+
+Owner questions with the defaults taken: `docs/questions/C.md` (pond size, stone names, run length,
+Skip).

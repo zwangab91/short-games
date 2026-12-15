@@ -195,9 +195,13 @@ export class WaterSim {
 
 // water/src/render.ts: materials that draw from the state textures. Meshes are in metres: cell (i, j) at world (i * cell, height, j * cell), y up.
 export function createWaterSurface(sim: WaterSim, opts?: { color?: number; foam?: boolean;
-  shallowColor?: number; depthScale?: number; sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 } }): THREE.Mesh;   // (added options)
+  shallowColor?: number; depthScale?: number; normalScale?: number; sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 } }): THREE.Mesh;   // (added options)
 export function createTerrain(sim: WaterSim, opts?: { palette?: number[]; showHighWater?: boolean;
-  rock?: number; range?: [number, number]; wetDarkness?: number; sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 } }): THREE.Mesh;
+  rock?: number; range?: [number, number]; wetDarkness?: number; sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 };
+  marks?: TerrainMark[] }): THREE.Mesh;
+// (added in C2) contour lines drawn on the terrain at a bed height, up to 4, optionally only inside a region (cells):
+export interface TerrainMark { height: number; color: number; region?: Region }
+export function setTerrainMarks(terrain: THREE.Mesh, marks: TerrainMark[]): void;   // Big Wave's best-run line
 
 // (added) water/src/shapes.ts, shared by both solvers so that they touch exactly the same cells:
 export function cellsInShape(nx: number, ny: number, shape: BedShape): number[];  // cells whose centre is within radius; never empty inside the grid

@@ -48,7 +48,7 @@ vec3 skyColour(vec3 r){ return mix(horizon, zenith, pow(clamp(r.y, 0., 1.), 0.6)
 /* ------------------------------------------------------------------ water */
 
 const WATER_VS = /* glsl */ `
-uniform sampler2D S, T; uniform float L, wet; uniform ivec2 N;
+uniform sampler2D S, T; uniform float L, wet, normalScale; uniform ivec2 N;
 out vec3 vWorld; out vec3 vNormal; out float vDepth; out float vWet; out float vFoam;
 ${CELL_OF}
 float surf(ivec2 c, float fallback){
@@ -72,7 +72,7 @@ void main(){
   float hl = surf(c - ivec2(1, 0), h), hr = surf(c + ivec2(1, 0), h);
   float hd = surf(c - ivec2(0, 1), h), hu = surf(c + ivec2(0, 1), h);
   vec2 grad = vec2(hr - hl, hu - hd) / (2. * L);
-  vNormal = normalize(vec3(-grad.x, 1., -grad.y));
+  vNormal = normalize(vec3(-grad.x * normalScale, 1., -grad.y * normalScale));
   // foam: steep surface, or water moving faster than its own wave speed (Froude number above 1)
   float speed = isWet ? length(s.gb) / (d * L) : 0.;
   float froude = isWet ? speed / sqrt(9.81 * d) : 0.;
@@ -111,6 +111,8 @@ export interface WaterSurfaceOptions {
   foam?: boolean;
   /** Depth (m) over which the colour turns from shallow to deep. Default 10 cells. About a third of the still depth looks right. */
   depthScale?: number;
+  /** Steepens the surface's slopes for shading only (heights and the shoreline stay true), so that small waves read. Default 1. */
+  normalScale?: number;
   sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 };
 }
 
@@ -126,6 +128,7 @@ export function createWaterSurface(sim: WaterSim, opts: WaterSurfaceOptions = {}
       L: { value: sim.cell },
       N: { value: new THREE.Vector2(sim.nx, sim.ny) },
       wet: { value: sim.wetDepth },
+      normalScale: { value: opts.normalScale ?? 1 },
       deepColour: { value: srgb(opts.color ?? 0x1f5f8b) },
       shallowColour: { value: srgb(opts.shallowColor ?? 0x5fc4c9) },
       foamColour: { value: srgb(0xf4f7f6) },
@@ -148,10 +151,11 @@ export function createWaterSurface(sim: WaterSim, opts: WaterSurfaceOptions = {}
 
 const TERRAIN_VS = /* glsl */ `
 uniform sampler2D T, HW; uniform float L; uniform ivec2 N;
-out vec3 vWorld; out float vBed; out float vWetEver;
+out vec3 vWorld; out float vBed; out float vWetEver; out vec2 vCell;
 ${CELL_OF}
 void main(){
   ivec2 c = cellOf(position);
+  vCell = vec2(c);
   float b = texelFetch(T, c, 0).r;
   vWetEver = texelFetch(HW, c, 0).r > -1e29 ? 1. : 0.;
   vBed = b;
@@ -163,7 +167,8 @@ void main(){
 const TERRAIN_FS = /* glsl */ `
 #define MAXP 8
 uniform vec3 palette[MAXP]; uniform int count; uniform float lo, hi, showHigh, wetDark; uniform vec3 rock;
-in vec3 vWorld; in float vBed; in float vWetEver;
+uniform float markH[4]; uniform vec3 markC[4]; uniform vec4 markR[4]; uniform int markN;
+in vec3 vWorld; in float vBed; in float vWetEver; in vec2 vCell;
 out vec4 fragColour;
 ${SKY}
 void main(){
@@ -177,8 +182,24 @@ void main(){
   float light = 0.45 + 0.55 * clamp(dot(n, sunDir), 0., 1.);
   vec3 col = base * light;
   col *= mix(1., wetDark, vWetEver * showHigh);
+  float w = fwidth(vBed) * 1.3;
+  for (int i = 0; i < 4; i++) {
+    if (i >= markN) break;
+    vec4 r = markR[i];
+    if (vCell.x < r.x || vCell.y < r.y || vCell.x > r.z || vCell.y > r.w) continue;
+    col = mix(col, markC[i], 0.9 * (1. - smoothstep(w * 0.5, w, abs(vBed - markH[i]))));
+  }
   fragColour = vec4(col, 1.);
 }`;
+
+/** A contour drawn on the terrain at a bed height: Big Wave's best-run line, a target, a flood level. */
+export interface TerrainMark {
+  /** Bed height, m. */
+  height: number;
+  color: number;
+  /** Only inside these cells (inclusive). Default: everywhere. */
+  region?: { x0: number; y0: number; x1: number; y1: number };
+}
 
 export interface TerrainOptions {
   /** Colours from low to high ground, in flat bands. Up to 8. */
@@ -192,6 +213,21 @@ export interface TerrainOptions {
   /** How dark wet ground gets, 0 to 1. Default 0.62. */
   wetDarkness?: number;
   sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 };
+  /** Up to 4 contour lines; change them later with setTerrainMarks. */
+  marks?: TerrainMark[];
+}
+
+/** Replace the contour lines of a mesh made by createTerrain (up to 4). */
+export function setTerrainMarks(mesh: THREE.Mesh, marks: TerrainMark[]): void {
+  const u = (mesh.material as THREE.ShaderMaterial).uniforms;
+  const list = marks.slice(0, 4);
+  u.markN!.value = list.length;
+  list.forEach((m, i) => {
+    u.markH!.value[i] = m.height;
+    u.markC!.value[i] = srgb(m.color);
+    const r = m.region ?? { x0: -1e9, y0: -1e9, x1: 1e9, y1: 1e9 };
+    u.markR!.value[i] = new THREE.Vector4(r.x0, r.y0, r.x1, r.y1);
+  });
 }
 
 export function createTerrain(sim: WaterSim, opts: TerrainOptions = {}): THREE.Mesh {
@@ -228,6 +264,10 @@ export function createTerrain(sim: WaterSim, opts: TerrainOptions = {}): THREE.M
       horizon: { value: srgb(opts.sky?.horizon ?? 0xdfeef2) },
       zenith: { value: srgb(opts.sky?.zenith ?? 0x6fa8d6) },
       sunDir: { value: sun },
+      markH: { value: [0, 0, 0, 0] },
+      markC: { value: [0, 0, 0, 0].map(() => new THREE.Vector3()) },
+      markR: { value: [0, 0, 0, 0].map(() => new THREE.Vector4()) },
+      markN: { value: 0 },
     },
   });
   const mesh = new THREE.Mesh(gridGeometry(sim.nx, sim.ny, sim.cell), mat);
@@ -235,5 +275,6 @@ export function createTerrain(sim: WaterSim, opts: TerrainOptions = {}): THREE.M
   mesh.onBeforeRender = () => {
     mat.uniforms.HW!.value = sim.highWaterTexture;
   };
+  if (opts.marks) setTerrainMarks(mesh, opts.marks);
   return mesh;
 }

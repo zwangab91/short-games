@@ -66,6 +66,15 @@ The same solver at five scales (see "Scale" in `docs/water-core.md`). Sizes are 
 | 4. Sea | a calving ice shelf | 200 m | 512 x 256 | 1,000 m | 600 m, over the sea wall and the town |
 | 5. The mountain | something from orbit | 500 m | 512 x 256 | 2,500 m | water on the far side of a 3,000 m ridge |
 
+**The pond as built (C2).** 160 x 112 cells of 0.1 m (16 m x 11.2 m), dt 6 ms, still depth about
+0.5 m at the drop, against the spec's 256 x 256 at 5 cm (the owner question is in
+`docs/questions/C.md`). Banks on three sides, a beach rising 1.6 m over 6 m on the east, a cove
+that narrows into the beach, and an island. Four stones: pebble, cobble, stone, boulder
+(0.25, 0.5, 1 and 2 m^3 of splash). Flags at 9 cm and 19 cm on the beach, the post at 40 cm at
+the head of the cove. The post cannot be reached from the fixed drop point even with every Mass
+and Impact level: Aim is what finishes the pond. All of it is in
+`games/big-wave/src/rules/stages.ts`.
+
 Each stage is a heightfield made by a seeded generator in code plus a few hand-set features (the
 bank, an island, a narrowing). Stage 3 is where the funnel is taught, because a fjord is one.
 Stage 5 ends the game: when the first cell beyond the ridge gets wet, the run plays out in full
@@ -120,10 +129,13 @@ Pacing targets the tuning must hit (design intent):
 
 How to get there (milestone C3):
 
-1. **Sweep tool.** `water/tools/sweep.ts` runs `WaterRef` in Node on a stage's real grid and `dt`
-   for a list of set-ups (mass level, impact level, drop point, wall set, dredge set) and writes
-   `games/big-wave/content/tuning/<stage>.json`: the run-up for each. The game's tests check that
-   the GPU reproduces a sample of those within tolerance.
+1. **Sweep tool.** `spikes/water-big-wave/sweep.mjs` (built in C2 for the pond; it lives under
+   `spikes/` because it is a design check, not part of the water package) runs `WaterRef` in
+   Node on a stage's real grid and `dt` for every mass and impact level, from the fixed drop point
+   and from a grid of aim candidates, and writes `games/big-wave/content/tuning/<stage>.physics.json`.
+   `economy.mjs` turns that into costs and rewards (`<stage>.json`) and `REPORT.md`.
+   `npm run spike -w games/big-wave` runs both. The smoke test checks that the GPU reproduces
+   the table run for run; walls and dredging join the sweep in C3.
 2. **A scripted buyer.** A test plays each stage from that table: it always buys the purchase
    with the best run-up gain per cost, uses the designer's reference placements for walls, and
    counts runs. Assert the pacing targets within 20%.
@@ -131,6 +143,14 @@ How to get there (milestone C3):
    faking the water, change the target and say so.
 
 Tuning tables are valid only for the `dt` they were made with (`docs/water-core.md`, section 2).
+
+**As built for the pond (C2).** The search over the starting formula settled on power 1 rather
+than 1.5 and a cost growth of about x3.5 per level rather than x1.6, because each Mass level
+roughly doubles the run-up; the exact numbers are in `spikes/water-big-wave/REPORT.md`. The
+pond's pacing targets, scaled to the slice: finish in 10 to 16 runs, first purchase after run
+1, never more than three runs with neither a purchase nor a new best
+(`POND_TARGETS` in `rules/economy.ts`). `test/economy.test.ts` recomputes the economy from the
+physics table and fails if the committed numbers differ, and replays the scripted buyer.
 
 ## 7. Look, sound, controls
 
@@ -162,8 +182,11 @@ games/big-wave/src/
 ```
 
 - The rules decide when a run ends: a fixed number of solver steps after the drop for each stage
-  (long enough for the wave to reach the shore and fall back), or earlier if the player skips
-  after the peak. Do not end runs on a wall-clock timer.
+  (long enough for the wave to reach the shore and fall back). Do not end runs on a wall-clock
+  timer. As built, Skip does not cut the run short: it runs the remaining solver steps at about
+  160 a frame, so a skipped run scores exactly what a watched one does (owner question 4 in
+  `docs/questions/C.md`). Playback speed follows a schedule by simulated time: x1 for the
+  splash, x2 while the wave crosses, x1 on the beach, x3 for the tail.
 - Run-up comes from `WaterSim.stats({ region: targetShore })`. Reads arrive a frame or two late;
   the score card waits for the read that follows the final step.
 - GPU results differ slightly between machines. Compare against finish lines and flags with a
@@ -175,11 +198,17 @@ games/big-wave/src/
 
 Tests:
 
-- `test/progress.test.ts`: buying, refunds, stage unlocks, save and migrate.
-- `test/setup.test.ts`: each upgrade level produces the solver inputs the shop says it does.
-- `test/economy.test.ts` (C3): the scripted buyer against the tuning tables.
-- `test/smoke.cjs`: a scripted drop on the pond; run-up within tolerance of `WaterRef`'s number
-  for the same set-up; screenshots at impact, at peak and at the score card.
+- `test/progress.test.ts`: buying, flags, the finish, save and load (refunds and stage unlocks
+  come with C3's tools and stages).
+- `test/setup.test.ts`: each upgrade level produces the solver inputs the shop says it does;
+  dt is stable for the biggest splash; the stage hash ignores display and pacing fields.
+- `test/run.test.ts`: the run state machine (fall, solver steps, speed schedule, skip, aim).
+- `test/economy.test.ts` (built in C2 for the pond): the economy equals what the script makes of
+  the physics table, and the scripted buyer meets the pacing targets.
+- `test/smoke.cjs`: a drop from the keyboard, one from the mouse with Skip, the shop, a reload;
+  every run's GPU run-up against `WaterRef`'s number for the same set-up; a scripted player who
+  buys what the sweep's buyer bought and finishes the pond. Screenshots: out/aim.png,
+  out/wave.png, out/card.png, out/shop.png, out/smoke.png (the stage-done card).
 
 ## 9. Milestones
 
