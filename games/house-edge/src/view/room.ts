@@ -7,6 +7,9 @@ import { createLowRes, type LowRes } from '../standin/lowres';
 import { createDevice } from './placeholder-devices';
 import type { DeviceModel } from './types';
 
+
+/** Internal render height at render scale 1 (spec section 8: 540 lines, upscaled with hard pixels). */
+const INTERNAL_HEIGHT = 540;
 export interface RoomFrame {
   device: DeviceId;
   gaff: string;
@@ -26,6 +29,8 @@ export interface RoomFrame {
   stampCharge: number;
   /** Seconds since start, for flicker only (cosmetic). */
   time: number;
+  /** The player's reduce-flashing setting: the flame barely flickers. */
+  reduceFlashing?: boolean;
   /** Seconds since the last frame. */
   dt: number;
 }
@@ -42,6 +47,8 @@ export interface Room {
   setDevice(id: DeviceId): void;
   frame(f: RoomFrame): void;
   resize(): void;
+  /** The render-scale setting (1, 0.75, 0.5): fewer internal pixels on weak hardware. */
+  setRenderScale(s: number): void;
   /** True when a point in CSS pixels is on the device (or near enough to count on a phone). */
   pickDevice(clientX: number, clientY: number): boolean;
   /** The same, from a pointer in -1..1 with y up (the kit's pointer.nx, ny). */
@@ -75,7 +82,7 @@ const MAX_CHIPS = 400;
 export function createRoom(canvas: HTMLCanvasElement): Room {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  const lowres = createLowRes(renderer, 540);
+  const lowres = createLowRes(renderer, INTERNAL_HEIGHT);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COL.black);
   scene.fog = new THREE.Fog(COL.black, 1.6, 3.2);
@@ -286,7 +293,8 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
     const alive = f.wick > 0;
     const low = f.wickFrac < 0.15;
     const t = f.time;
-    const flick = 0.82 + 0.1 * Math.sin(t * 13.1) + 0.06 * Math.sin(t * 29.7 + 1.3) + 0.04 * Math.sin(t * 51.3 + 0.4);
+    const wobble = 0.1 * Math.sin(t * 13.1) + 0.06 * Math.sin(t * 29.7 + 1.3) + 0.04 * Math.sin(t * 51.3 + 0.4);
+    const flick = 0.82 + (f.reduceFlashing ? 0.2 : 1) * wobble;
     const gutter = low ? 0.55 + 0.45 * Math.max(0, Math.sin(t * 3.1) * Math.sin(t * 7.9 + 0.7)) : 1;
     flame.visible = core.visible = alive;
     flame.position.y = 0.012 + h + 0.026;
@@ -323,6 +331,11 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
     camera.lookAt(lk);
 
     lowres.render(scene, camera);
+  }
+
+  function setRenderScale(s: number): void {
+    lowres.maxHeight = Math.max(120, Math.round(INTERNAL_HEIGHT * s));
+    resize();
   }
 
   function resize(): void {
@@ -376,7 +389,7 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
   camera.position.copy(seat);
   camera.lookAt(look);
   resize();
-  return { renderer, lowres, setDevice, frame, resize, pickDevice, pickNdc, labels, pixel };
+  return { renderer, lowres, setDevice, frame, resize, setRenderScale, pickDevice, pickNdc, labels, pixel };
 }
 
 function makeChipTexture(): THREE.Texture {

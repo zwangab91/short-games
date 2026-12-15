@@ -52,7 +52,7 @@ withPage(
     check(s.looks >= 15, `holding a finger on the device fast-watches (${s.looks} looks)`);
 
     // every control is on screen and not covered by another
-    for (const sel of ['.stamp.fair', '.stamp.rigged', '.toolcard', '.placard', '.charge', '.pausebtn']) {
+    for (const sel of ['.stamp.fair', '.stamp.rigged', '.toolcard', '.placard', '.charge', '.short-pause-button']) {
       const b = await page.locator(sel).first().boundingBox();
       const on = b && b.x >= 0 && b.y >= 0 && b.x + b.width <= 863 && b.y + b.height <= 360;
       check(!!on, `${sel} is fully on screen (${b ? [b.x, b.y, b.width, b.height].map(Math.round).join(',') : 'missing'})`);

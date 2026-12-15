@@ -12,7 +12,7 @@
         --paper: #d8ceb2;
         --ink: #241b14;
         --blood: #a3171b;
-        --fs: clamp(11px, 2.3vh, 17px);
+        --fs: calc(clamp(11px, 2.3vh, 17px) * var(--text-scale, 1));
       }
       html, body { margin: 0; height: 100%; background: #07070a; overflow: hidden; overscroll-behavior: none; }
       body { color: var(--bone); font: var(--fs)/1.3 Georgia, 'Times New Roman', serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
@@ -29,10 +29,9 @@
       .tip { transform: rotate(-0.3deg); background: #c7bfa9; font-style: italic; }
       .papers.dim, .dark .tally-count, .dark .chalk-label { opacity: 0.28; }
 
-      .status { position: absolute; right: max(54px, calc(env(safe-area-inset-right) + 54px)); top: 10px; text-align: right; color: var(--tallow); text-shadow: 0 1px 2px #000; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9em; }
+      .status { position: absolute; right: calc(max(0.6rem, env(safe-area-inset-right)) + 3.3rem); /* clear of the kit's round pause button */ top: 10px; text-align: right; color: var(--tallow); text-shadow: 0 1px 2px #000; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9em; }
       .status .low { color: #ffb07a; animation: pulse 1.2s ease-in-out infinite; }
       @keyframes pulse { 50% { opacity: 0.45; } }
-      .pausebtn { position: absolute; right: max(10px, env(safe-area-inset-right)); top: 10px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid #e8c97a66; background: #0008; color: var(--tallow); font-size: 13px !important; }
 
       .chalk-label, .tally-count { position: absolute; left: 0; top: 0; white-space: nowrap; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.78em; color: #e9e6dc; text-shadow: 0 1px 2px #000; margin-top: -0.65em; }
       .chalk-label.crooked { font-style: italic; opacity: 0.85; }
@@ -53,7 +52,7 @@
       .tc-body { font-size: 0.92em; }
 
       .stamps { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); display: flex; gap: 10px; }
-      .stamp { position: relative; width: clamp(74px, 15vh, 120px); height: clamp(74px, 15vh, 120px); border-radius: 50%; border: 3px solid #111; background: #e8e0cc; color: #111; font-weight: bold; letter-spacing: 0.06em; box-shadow: 0 4px 0 #000; font-size: clamp(12px, 2.4vh, 18px) !important; --charge: 0; }
+      .stamp { position: relative; width: clamp(74px, 15vh, 120px); height: clamp(74px, 15vh, 120px); border-radius: 50%; border: 3px solid #111; background: #e8e0cc; color: #111; font-weight: bold; letter-spacing: 0.06em; box-shadow: 0 4px 0 #000; font-size: calc(clamp(12px, 2.4vh, 18px) * var(--text-scale, 1)) !important; --charge: 0; }
       .stamp.rigged { background: var(--blood); color: #f1e6d6; border-color: #3a0606; }
       .stamp.chosen { outline: 3px solid var(--tallow); outline-offset: 3px; }
       .stamp:disabled { filter: brightness(0.4); }
@@ -62,7 +61,7 @@
       .dark .stamp { box-shadow: 0 0 18px #e8c97a55, 0 4px 0 #000; }
 
       .overlay { position: absolute; inset: 0; pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6em; text-align: center; padding: 1em; box-sizing: border-box; }
-      .card, .title, .pause { background: radial-gradient(ellipse at center, #0b0a08dd 0%, #000000f2 70%); }
+      .card, .title { background: radial-gradient(ellipse at center, #0b0a08dd 0%, #000000f2 70%); }
       .card-kicker { color: #a49a84; letter-spacing: 0.2em; text-transform: uppercase; font-size: 0.8em; }
       .card-title { color: var(--tallow); font-size: 1.9em; }
       .card-title.big { font-size: 3em; letter-spacing: 0.05em; }
@@ -87,7 +86,7 @@
       .black-line { color: #6b5f52; font-style: italic; }
 
       @media (max-height: 460px) {
-        :root { --fs: clamp(10px, 3.1vh, 13px); }
+        :root { --fs: calc(clamp(10px, 3.1vh, 13px) * var(--text-scale, 1)); }
         .papers { width: min(36vw, 300px); gap: 4px; }
         .paper { padding: 0.3em 0.5em; }
         .tip.none { display: none; }

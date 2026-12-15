@@ -107,8 +107,30 @@ withPage(
     s = await snap();
     check(s.phase === 'case' && s.caseIndex === 1, `Enter continues to the second table (${s.phase} ${s.caseIndex})`);
 
-    // second table: watch a little, use the scale, then save and reload mid-case
+    // the kit's pause menu: Escape opens it, the rules stop, our two rows are there, Escape resumes
     await page.keyboard.up('Enter');
+    await page.keyboard.press('Escape');
+    await adv(2);
+    let m = await page.evaluate(() => window.__test.menu());
+    const stepsPaused = (await snap()).steps;
+    await adv(60);
+    s = await snap();
+    check(m.open && s.paused && s.steps === stepsPaused && s.looks === 0, `Escape opens the pause menu and the table stops (open ${m.open}, paused ${s.paused}, steps ${stepsPaused}->${s.steps}, looks ${s.looks})`);
+    const liveIdx = m.items.findIndex((i) => /odds/i.test(i.label));
+    check(liveIdx > 0 && m.items.some((i) => i.id === 'master') && m.items.some((i) => i.id === 'renderScale'), 'the menu holds Live odds and the kit settings');
+    await page.click(`.short-pause__item[data-id="extra-0"]`);
+    m = await page.evaluate(() => window.__test.menu());
+    check((await snap()).liveOdds === true && /on/i.test(m.items[liveIdx].label), `Live odds can be turned on from the menu (${m.items[liveIdx].label})`);
+    await page.click(`.short-pause__item[data-id="extra-1"]`);
+    m = await page.evaluate(() => window.__test.menu());
+    check(m.open && (await snap()).caseIndex === 1, `New run asks again before losing the run (${m.items[liveIdx + 1].label})`);
+    await page.click(`.short-pause__item[data-id="extra-0"]`);
+    await page.keyboard.press('Escape');
+    await adv(2);
+    s = await snap();
+    check(!s.paused && !s.liveOdds && s.caseIndex === 1 && s.phase === 'case', 'Escape resumes the same table');
+
+    // second table: watch a little, use the scale, then save and reload mid-case
     await page.keyboard.down('Space');
     await adv(100);
     await page.keyboard.up('Space');

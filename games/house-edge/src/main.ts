@@ -1,4 +1,18 @@
-import { createAudio, createInput, createLoop, createSave, createStrings, getPlatform, makeRng, seedFrom, type StringTable } from '@short/kit';
+import {
+  createAudio,
+  createInput,
+  createLoop,
+  createSave,
+  createSettings,
+  createStrings,
+  getPlatform,
+  kitStrings,
+  makeRng,
+  mountPauseMenu,
+  seedFrom,
+  type Settings,
+  type StringTable,
+} from '@short/kit';
 import table from '../content/strings.en.json';
 import { NIGHTS, cloneRun, isRunState, newRun, playNight, PLAYERS, type PlayerId, type RunState, type Verdict } from './rules';
 import { createController, step, TIMING, type Controller, type CtlEvent, type Intent } from './game/controller';
@@ -17,7 +31,9 @@ const seedParam = params.has('seed') ? Number(params.get('seed')) >>> 0 : null;
 const nightParam = params.has('night') ? Math.max(1, Math.min(NIGHTS.length, Number(params.get('night')) | 0)) : null;
 
 const platform = getPlatform({ game: 'house-edge' });
-const t = createStrings(table as StringTable, (key) => console.error('missing string: ' + key));
+// One t() for the game's lines and the kit's pause menu (keys kit.*); the game's table may override a kit line.
+const t = createStrings({ ...kitStrings, ...(table as StringTable) }, (key) => console.error('missing string: ' + key));
+const settings = await createSettings(platform, 'house-edge');
 
 interface SaveData {
   run: RunState | null;
@@ -38,7 +54,7 @@ const room = createRoom(canvas);
 /* Controls (docs/games/01-house-edge.md section 6). Mouse and touch on the canvas are one action,
    `point`; it watches only when the press began on the device. The stamps, the tool card and the
    card buttons are DOM buttons: they set `dom` below. */
-type Action = 'watch' | 'point' | 'next' | 'tool' | 'fair' | 'rigged' | 'stamp' | 'pause';
+type Action = 'watch' | 'point' | 'next' | 'tool' | 'fair' | 'rigged' | 'stamp';
 const input = createInput<Action>(
   canvas,
   {
@@ -49,7 +65,6 @@ const input = createInput<Action>(
     fair: { keys: ['KeyF', 'ArrowLeft'], pad: ['lb', 'left'] },
     rigged: { keys: ['KeyR', 'ArrowRight'], pad: ['rb', 'right'] },
     stamp: { keys: ['Enter', 'NumpadEnter'], pad: ['y'] },
-    pause: { keys: ['Escape'], pad: ['start'] },
   },
   1 / 60,
 );
@@ -60,7 +75,8 @@ const sound = createSoundscape(audio);
 let onDevice = false;
 
 let ctl: Controller = createController(newRun(seedParam ?? 1));
-let mode: 'title' | 'play' | 'pause' = 'title';
+let mode: 'title' | 'play' = 'title';
+let paused = false;
 let liveOdds = false;
 let pendingTool = false;
 let pendingNext = false;
@@ -96,10 +112,11 @@ const hud = createHud(uiRoot, t, {
     if (ctl.run.phase === 'done') return startNew();
     pendingNext = true;
   },
-  pause: () => openPause(),
 });
 
 window.addEventListener('resize', () => room.resize());
+room.setRenderScale(settings.get().renderScale);
+settings.onChange((s: Settings) => room.setRenderScale(s.renderScale));
 
 function readIntent(): Intent {
   input.poll();
@@ -120,17 +137,11 @@ function readIntent(): Intent {
   };
   pendingTool = false;
   pendingNext = false;
-  if (input.pressed('pause')) openPause();
   return intent;
 }
 
 function update(): void {
-  if (mode === 'pause') {
-    input.poll();
-    if (input.pressed('pause')) closePause();
-    return;
-  }
-  if (mode !== 'play') {
+  if (mode !== 'play' || paused) {
     input.poll();
     return;
   }
@@ -162,6 +173,7 @@ function draw(): void {
     pointer: input.pointer,
     stampCharge: Math.min(1, ctl.charge / TIMING.stampHold),
     time: (now - t0) / 1000,
+    reduceFlashing: settings.get().reduceFlashing,
     dt: testMode ? 1 : dt,
   });
   hud.update(ctl, { device: lastDevice, liveOdds, labels: room.labels() });
@@ -182,35 +194,51 @@ function startNew(): void {
   const seed = seedParam ?? ((Date.now() ^ (performance.now() * 1000)) >>> 0);
   begin(newRun(seed, nightParam ? { night: nightParam } : {}), ctl.seenReveal);
 }
-function openPause(): void {
-  if (mode !== 'play') return;
-  mode = 'pause';
-  audio.setPaused(true);
-  dom.stampFair = dom.stampRigged = false;
-  onDevice = false;
-  hud.showPause({
-    liveOdds,
-    onResume: closePause,
-    onLive: () => {
-      liveOdds = !liveOdds;
-      persist();
-      hud.hidePause();
-      mode = 'play';
-      openPause();
-    },
-    onNew: () => {
-      hud.hidePause();
-      startNew();
-    },
-    onFullscreen: () => void platform.setFullscreen(!document.fullscreenElement),
-  });
+/* The pause and settings menu is the kit's: Escape, the pad's Start, the round button top-right (the way in on
+   a phone), or hiding the page opens it. While it is open the rules stop; drawing goes on. House Edge adds two
+   rows: the live-odds aid (spec section 9) and starting over, which asks twice because it loses the run. */
+const liveRow = { label: '', action: () => toggleLive() };
+let newArmed = false;
+const newRow = { label: '', action: () => askNew() };
+function labelRows(): void {
+  liveRow.label = t(liveOdds ? 'pause.liveOn' : 'pause.liveOff');
+  newRow.label = t(newArmed ? 'pause.newRunSure' : 'pause.newRun');
 }
-function closePause(): void {
-  hud.hidePause();
-  audio.setPaused(false);
-  mode = 'play';
-  latch.watch = latch.stamp = true;
+function toggleLive(): void {
+  liveOdds = !liveOdds;
+  labelRows();
+  persist();
 }
+function askNew(): void {
+  if (!newArmed) {
+    newArmed = true;
+    labelRows();
+    return;
+  }
+  newArmed = false;
+  labelRows();
+  menu.close();
+  startNew();
+}
+labelRows();
+const menu = mountPauseMenu({
+  root: document.body,
+  t,
+  settings,
+  platform,
+  audio,
+  input,
+  extra: [liveRow, newRow],
+  onPause: (p) => {
+    paused = p;
+    dom.stampFair = dom.stampRigged = false;
+    onDevice = false;
+    if (p) return;
+    newArmed = false;
+    labelRows();
+    latch.watch = latch.stamp = true;
+  },
+});
 
 // ---- the test hook. Everything it returns is serialisable.
 const hook = {
@@ -245,6 +273,7 @@ const hook = {
       steps: ctl.steps,
       logLength: s.log.length,
       liveOdds,
+      paused,
     };
   },
   state(): RunState {
@@ -292,6 +321,13 @@ const hook = {
   audio() {
     return audio.stats();
   },
+  /** The pause menu: open or not, its rows, and which has focus. */
+  menu() {
+    return menu.describe();
+  },
+  settings(): Settings {
+    return settings.get();
+  },
   /** RGBA of one canvas pixel, measured from the bottom-left corner in canvas pixels. */
   pixel(x: number, y: number): number[] {
     draw();
@@ -307,6 +343,7 @@ const hook = {
 async function boot(): Promise<void> {
   const { data } = await store.load();
   liveOdds = data.liveOdds;
+  labelRows();
   const saved = data.run && data.run.phase !== 'done' ? data.run : null;
   if (testMode) {
     if (seedParam !== null || !saved) startNew();
