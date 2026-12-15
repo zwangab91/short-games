@@ -485,5 +485,130 @@
    "clean": 0.0008333333333333334,
    "wick": 0.0
   }
+ },
+ "graveyard": {
+  "fingers": 2,
+  "ramp": 20,
+  "priors": [
+   0.25,
+   0.5,
+   0.5,
+   0.75
+  ],
+  "reserve": 2,
+  "candle": 120,
+  "topup": 40,
+  "grid": [
+   {
+    "candle": 120,
+    "topup": 30,
+    "careful": 19.10375,
+    "steady": 18.24375,
+    "hasty": 6.51
+   },
+   {
+    "candle": 120,
+    "topup": 40,
+    "careful": 20.70125,
+    "steady": 18.32875,
+    "hasty": 6.2975
+   },
+   {
+    "candle": 120,
+    "topup": 50,
+    "careful": 20.86625,
+    "steady": 18.21625,
+    "hasty": 6.13375
+   },
+   {
+    "candle": 150,
+    "topup": 30,
+    "careful": 20.8175,
+    "steady": 19.75625,
+    "hasty": 6.61375
+   },
+   {
+    "candle": 150,
+    "topup": 40,
+    "careful": 23.06125,
+    "steady": 20.30125,
+    "hasty": 6.3625
+   },
+   {
+    "candle": 150,
+    "topup": 50,
+    "careful": 23.6,
+    "steady": 20.0575,
+    "hasty": 6.24
+   },
+   {
+    "candle": 180,
+    "topup": 30,
+    "careful": 21.27,
+    "steady": 19.88125,
+    "hasty": 6.60125
+   },
+   {
+    "candle": 180,
+    "topup": 40,
+    "careful": 22.37125,
+    "steady": 19.61125,
+    "hasty": 6.56625
+   },
+   {
+    "candle": 180,
+    "topup": 50,
+    "careful": 24.21625,
+    "steady": 19.1875,
+    "hasty": 6.8375
+   }
+  ],
+  "players": {
+   "careful (stops at 95% sure, uses tools)": {
+    "mean": 20.428,
+    "median": 18,
+    "dark": 0.0
+   },
+   "steady (stops at 90% sure, uses tools)": {
+    "mean": 18.075666666666667,
+    "median": 16,
+    "dark": 0.0
+   },
+   "steady, never uses tools": {
+    "mean": 13.545,
+    "median": 12,
+    "dark": 0.0
+   },
+   "hasty (stops at 75% sure)": {
+    "mean": 6.476333333333334,
+    "median": 5,
+    "dark": 0.0
+   },
+   "watches 10 and decides": {
+    "mean": 4.979,
+    "median": 4,
+    "dark": 0.0
+   },
+   "watches 5 and decides": {
+    "mean": 3.805,
+    "median": 3,
+    "dark": 0.0
+   },
+   "accuses on a streak of 3 (12 looks)": {
+    "mean": 2.9883333333333333,
+    "median": 2,
+    "dark": 0.0
+   },
+   "always stamps RIGGED": {
+    "mean": 2.062,
+    "median": 2,
+    "dark": 0.0
+   },
+   "always stamps FAIR": {
+    "mean": 1.961,
+    "median": 1,
+    "dark": 0.0
+   }
+  }
  }
 }
