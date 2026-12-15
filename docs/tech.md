@@ -194,6 +194,15 @@ export function createLowRes(renderer: THREE.WebGLRenderer, internalHeight: numb
 
 Notes for A1:
 
+- **As built (15 Dec 2026)**, input matches the interface above plus: `createInput` takes an optional
+  fourth argument (`keyTarget`, `pointerTarget`, `getGamepads`, for tests); `Input` adds `fingers`
+  (fingers on the canvas now) and `replaying`; `pointer.x/y` are CSS pixels from the canvas's top-left
+  corner; `held()` counts the current step (one step after a press reads `1/hz`); stick axes are as the
+  Gamepad API reports them (right and down positive); a press shorter than one step still counts as
+  down for one step. Kit also exports `deadZone`, `readPads` and the types `Pointer`, `AxisName`,
+  `InputOptions`. `tools/smoke-lib.cjs` exports `touch(page)` (a finger that can rest, via the DevTools
+  protocol) and `fakeGamepad` (a simulated standard pad), and `withPage` takes `device` and `before`.
+
 - Input is polled per step so that a recording replays exactly. `held()` is what House Edge's
   hold-to-watch and hold-to-stamp use.
 - The menu opens on Escape and on the pad's Start button, and whenever `platform.onOverlay(true)`

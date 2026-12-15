@@ -4,3 +4,18 @@ export { createSave, memoryKV, localStorageKV, type KV, type SaveSpec, type Save
 export { createStrings, type StringTable, type StringEntry, type Provenance, type Translate } from './strings';
 export { getPlatform, webPlatform, shellPlatform, type Platform, type PlatformOptions, type ShellBridge } from './platform';
 export { assetUrl } from './assets';
+export {
+  createInput,
+  deadZone,
+  readPads,
+  DEAD_ZONE,
+  type Input,
+  type InputOptions,
+  type InputLog,
+  type Binding,
+  type Bindings,
+  type Device,
+  type PadButton,
+  type Pointer,
+  type AxisName,
+} from './input';

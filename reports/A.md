@@ -40,3 +40,45 @@ a referenced 3 MB file fails the tool with a list; a `fetch('https://…')` fail
 
 **Not verified:** opening the file on a phone (iOS Safari treats downloaded HTML files differently; the
 owner's hardware check). Audio from a `data:` URL in Safari.
+
+## A1, part 1 — input (15 Dec 2026)
+
+**On main:** `createInput` from `@short/kit` (`kit/src/input.ts`), keyboard, mouse, gamepad and touch, read
+once per fixed step, with recording and replay. The template uses it; its smoke test drives every device.
+
+Switching from a stand-in:
+
+1. Replace `import { createInput } from './standin/input'` (or whatever you called it) with
+   `import { createInput } from '@short/kit'`, and delete `src/standin/input.ts`. The interface is the one in
+   `docs/tech.md` section 5, so code written against it compiles unchanged.
+2. Bind each action once, every device on the same action. Touch is a device like the others:
+   `{ hold: { keys: ['Space'], mouse: [0], pad: ['a'], touch: true } }`. A finger resting on the canvas holds
+   every action bound with `touch: true`; `held('hold')` counts while it rests.
+3. Call `input.poll()` once at the start of every fixed step (first line of your loop's update), then build a
+   plain actions object for your rules from `down`/`pressed`/`released`/`held`/`pointer`/`axis`. Never read
+   `input.device` in rules: it is live, for HUD prompts only. See `games/_template/src/main.ts`, `readActions()`.
+4. Differences from what a stand-in may have assumed: `pointer.x/y` are CSS pixels from the canvas's top-left
+   (use `nx/ny`, -1..1 with y up, for raycasting); `held()` includes the current step; a tap shorter than one
+   step still reads as down for one step; `input.fingers` gives fingers on the canvas; the canvas gets
+   `touch-action: none` and no context menu.
+5. Replays: `input.record()`, then `input.stop()` returns a JSON `InputLog`; `input.play(log)` replays it one
+   frame per `poll()` from the same starting hold state. Expose them on `window.__test` if your smoke test
+   wants a replay check (the template's does: `record`, `stop`, `play`, `reset`).
+6. Smoke tests: `const { withPage, touch, fakeGamepad } = require('../../../tools/smoke-lib.cjs')`.
+   `withPage({ dir, device: 'Pixel 7 landscape' }, ...)` emulates a phone; `const finger = await touch(page)`
+   then `finger.down(x, y)`, `finger.move(x, y)`, `finger.up()`, `finger.tap(x, y)`. `withPage({ before:
+   fakeGamepad })` installs a simulated pad driven by `window.__pad.press('a')`, `.release('a')`,
+   `.stick(lx, ly)`, `.reset()`. `games/_template/test/smoke.cjs` uses all of them.
+
+**Verified here:** 13 unit tests in `kit/test/input.test.ts` (Node, fake event targets): press, hold in steps,
+release, sub-step taps, frozen state between polls, mouse buttons including a chorded right button and release
+outside the canvas, two fingers, pointer maths, gamepad buttons, trigger threshold and dead zone, rebinding,
+focus loss, dispose, and a 90-step recording that starts mid-hold replaying to identical per-step state. In
+headless Chromium the template's smoke test now runs three times: desktop (real keyboard and mouse events
+from Playwright, a simulated gamepad: each reaches the rules, the HUD prompt follows the device, and a
+51-step mixed recording replays to an identical `snapshot()`), an emulated Pixel 7 held landscape (a finger
+resting 30 steps reads `held` 0.5 s, dragging moves the pointer, a quick tap counts once, a 33-step touch
+recording replays identically), and the demo file from `file://`. Screenshots checked by eye.
+
+**Not verified:** a real gamepad (owner's hardware checklist), a real phone, Safari's touch events, the Steam
+Deck's controls.
