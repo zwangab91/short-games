@@ -17,3 +17,6 @@ Each question has the default taken tonight and what changes if you answer diffe
    minutes" per case and 60 to 75 minutes for the campaign rest on how long a person deliberates.
    Default: keep the spec's timings (1.2 s per round, 9 per second fast, 6.5 s first reveal) until a
    playtest measures real players. Changes: the round time, the fast rate, the reveal length.
+7. **Which two endings.** Default: split on whether the House ever had to sew fingers back on (any night
+   restart in the run). Alternatives: split on fingers left at the end, or on how many marks were
+   struck. Changes: one condition in `src/ui/hud.ts` and four strings.

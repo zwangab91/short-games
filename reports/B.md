@@ -124,3 +124,37 @@ Nights 1 and 2 through the step-counted controller at the real timing; lower bou
 **Not checked here (needs a person or hardware):** real GPU speed (headless runs on SwiftShader), how
 it feels to hold a stamp under pressure, sound on real speakers, a real phone (iPhone and Android, B4),
 a real gamepad.
+
+## B3, part 1: achievements, endings, demo cut (15 Dec 2026)
+
+**What works now, on top of B2.**
+
+- **Achievements** (`src/game/achievements.ts`), unlocked through `platform.unlock` and read from the run
+  state alone, so a reload earns the same ones: `NIGHT_CLEARED`, `CAMPAIGN_DONE`, `ALL_FIVE`, `ONE_LEFT`,
+  `QUIET_NIGHT_CLEAN` (Night 7 with no honest table stamped RIGGED), `THIRD_OF_CANDLE`,
+  `RIGHT_IN_THE_DARK`, `EVERY_TOOL`, `NO_LIVE_ODDS`. Names and descriptions are `ach.*` strings. The
+  three Graveyard Shift ones wait for B5. The ids are written as Steam API names.
+- **Two endings** after Night 8: one if the House never had to sew fingers back on, one if it did, each
+  with a ledger line (tables, stamped right, fingers, nights started over). Which split to use is
+  question 7.
+- **Demo cut**: a `VITE_DEMO=1` build (or `?demo=1`) stops after Night 3 on a wishlist card that opens
+  the store page through the platform, and never continues a save from a later night.
+- **Save version 2** adds whether live odds was ever on during the run, migrated from version 1.
+- The low-resolution render is now the kit's `createLowRes`; the dither and vignette are House Edge's
+  own pass (`src/view/screen.ts`). The input and render stand-ins are gone.
+- All eight nights open, play to the end and show their placards, charge sheets, tips and tool cards
+  (`?night=N`). Two strings that could not agree with a count of 1 ("1 honest ones", "1 looks") now put
+  the count first.
+
+**Time per case:** unchanged, as the table's timing did not change (rerun of `test/timing.test.ts`):
+careful holding Watch 11.6 s, careful tapping 26.2 s, hasty 8.5 s.
+
+**Checked here:** `npm run check` (24 files, 216 tests, every smoke); achievements against an oracle
+built from the rules' own events over whole simulated campaigns for five players; the save migration
+through `createSave`; the desktop smoke now also plays Night 8 to an ending card, checks the campaign
+achievement, and plays the demo cut to its wishlist card; `npm run smoke:demo` on the new
+`demos/house-edge.html`. Screenshots looked at: the ending card, the demo's end card, Nights 1 to 8.
+
+**Still to do in B3:** the seven real devices and their tools (being built: coin and scale, die and
+float glass, cards and UV lamp, wheel and spirit level, drum and peek, slot machine and back panel,
+shells and mirror); until they land every table shows the placeholder brass block.
