@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Content provenance check. Why this exists: docs/platform.md, "AI disclosure".
 
-   For every game in games/* it reads
+   For every game in games/*, and for the kit (kit/content: the pause menu's text), it reads
      content/strings.<locale>.json   { "key": { "text": "...", "by": "owner" | "human:<name>" | "ai-draft" | "ai" } }
      content/assets.json             { "files": { "public/assets/x.ogg": { "made": ..., "license": ..., "source": ..., "author": ... } } }
      content/provenance.json         optional: { "aiDisclosed": true } once the owner has decided to ship AI-made content and disclose it
@@ -48,9 +48,11 @@ const games = fs.existsSync(gamesDir)
   ? fs.readdirSync(gamesDir, { withFileTypes: true }).filter((d) => d.isDirectory() && (!only.length || only.includes(d.name))).map((d) => d.name)
   : [];
 
+const packages = games.map((game) => ({ game, dir: path.join(gamesDir, game) }));
+if (!only.length || only.includes('kit')) packages.push({ game: 'kit', dir: path.join(root, 'kit') });
+
 let failed = false;
-for (const game of games) {
-  const dir = path.join(gamesDir, game);
+for (const { game, dir } of packages) {
   const content = path.join(dir, 'content');
   if (!fs.existsSync(content)) continue;
   const problems = [];
@@ -99,5 +101,5 @@ for (const game of games) {
   for (const p of problems) console.log('        ' + p);
   if (problems.length) failed = true;
 }
-if (!games.length) console.log('no games found');
+if (!packages.length) console.log('no games found');
 process.exit(failed ? 1 : 0);

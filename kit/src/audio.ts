@@ -47,6 +47,8 @@ export interface AudioStats {
   missing: string[];
   /** Peak absolute sample on the master output over the last ~20 ms (0 when silent). */
   peak: number;
+  /** Current gain of master and each bus. */
+  volumes: Record<Bus | 'master', number>;
 }
 
 export interface Audio {
@@ -287,7 +289,7 @@ export function createAudio(opts: AudioOptions = {}): Audio {
       const node = bus === 'master' ? master : buses[bus];
       const g = Math.max(0, v);
       node.gain.cancelScheduledValues(ctx.currentTime);
-      node.gain.setValueAtTime(g, ctx.currentTime);
+      node.gain.value = g; // takes effect at once, even while the context is suspended (the pause menu)
     },
     setPaused(p) {
       if (p === paused) return;
@@ -302,7 +304,9 @@ export function createAudio(opts: AudioOptions = {}): Audio {
         analyser.getFloatTimeDomainData(data);
         for (const v of data) peak = Math.max(peak, Math.abs(v));
       }
-      return { state: ctx.state, unlocked, started, playing: live.size, perBus: { ...perBus }, missing: [...missing], peak };
+      const volumes = { master: master.gain.value } as Record<Bus | 'master', number>;
+      for (const b of BUSES) volumes[b] = buses[b].gain.value;
+      return { state: ctx.state, unlocked, started, playing: live.size, perBus: { ...perBus }, missing: [...missing], peak, volumes };
     },
   };
   return api;

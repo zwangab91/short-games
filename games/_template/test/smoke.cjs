@@ -133,6 +133,109 @@ async function desktopInput(page, check) {
   });
 }
 
+const menuNow = (page) => page.evaluate(() => window.__test.menu());
+const settingsNow = (page) => page.evaluate(() => window.__test.settings());
+const waitFor = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 3000, polling: 'raf' }).then(() => true, () => false);
+const shot = (page, name) => page.screenshot({ path: path.join(__dirname, '..', 'out', name) });
+
+/** The pause and settings menu, by keyboard, mouse and gamepad; settings apply and persist. */
+async function desktopMenu(page, check) {
+  const vp = page.viewportSize();
+  await page.keyboard.press('Escape');
+  let m = await menuNow(page);
+  check(m.open && m.focus === 0 && m.items[0].id === 'resume', 'menu: Escape opens it with Resume focused');
+  const s0 = (await snap(page)).step;
+  await advance(page, 30);
+  check((await snap(page)).step === s0, 'menu: the rules stop while it is open');
+  check((await page.evaluate(() => window.__test.audio())).state === 'suspended', 'menu: sound is suspended while it is open');
+  await shot(page, file ? 'smoke-demo-menu.png' : 'smoke-menu.png');
+
+  // Mouse
+  const box = await page.locator('.short-pause [data-id=master] input').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height / 2);
+  let st = await settingsNow(page);
+  const vols = (await page.evaluate(() => window.__test.audio())).volumes;
+  check(st.master > 0.15 && st.master < 0.35 && near(vols.master, st.master * st.master), `menu: clicking the Volume slider sets it (${st.master}) and the master gain follows (${vols.master.toFixed(4)})`);
+  await page.click('.short-pause [data-id=renderScale]');
+  st = await settingsNow(page);
+  const [w] = await page.evaluate(() => window.__test.size());
+  check(st.renderScale === 0.75 && w === Math.round(vp.width * 0.75), `menu: Resolution 75% shrinks the canvas to ${w} px wide`);
+  await page.click('.short-pause [data-id=textScale]');
+  const fontSize = await page.evaluate(() => document.documentElement.style.fontSize);
+  check((await settingsNow(page)).textScale === 1.25 && fontSize === '125%', `menu: Text size 125% scales the page (${fontSize})`);
+  await page.click('.short-pause [data-id=fullscreen]');
+  await page.waitForTimeout(200);
+  const fs1 = await page.evaluate(() => !!document.fullscreenElement);
+  const fsSetting = (await settingsNow(page)).fullscreen;
+  check(fsSetting === fs1, `menu: Fullscreen asks the browser and shows what it got (fullscreen ${fs1}, setting ${fsSetting})`);
+  if (fs1) await page.click('.short-pause [data-id=fullscreen]');
+  await page.click('.short-pause [data-id=reduceFlashing]');
+  const rf = await page.evaluate(() => document.documentElement.hasAttribute('data-reduce-flashing'));
+  check((await settingsNow(page)).reduceFlashing === true && rf, 'menu: Reduce flashing sets the setting and marks <html>');
+
+  // Keyboard
+  const f0 = (await menuNow(page)).focus;
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  m = await menuNow(page);
+  check(m.focus === (f0 + 2) % m.items.length, `menu: arrow keys move the focus (from ${f0} to ${m.focus})`);
+  await page.click('.short-pause [data-id=resume]');
+  m = await menuNow(page);
+  const s1 = (await snap(page)).step;
+  await advance(page, 5);
+  check(!m.open && (await snap(page)).step === s1 + 5 && !(await inputNow(page)).spin, 'menu: clicking Resume closes it and the rules run again, with no stray input');
+
+  // Gamepad alone
+  await page.evaluate(() => window.__pad.press('start'));
+  check(await waitFor(page, () => window.__test.menu().open), 'menu: the pad\'s Start opens it');
+  await page.evaluate(() => { window.__pad.release('start'); window.__pad.press('down'); });
+  check(await waitFor(page, () => window.__test.menu().focus === 1), 'menu: the d-pad moves the focus to Volume');
+  const before = (await settingsNow(page)).master;
+  await page.evaluate(() => { window.__pad.release('down'); window.__pad.press('right'); });
+  check(await waitFor(page, (b) => window.__test.settings().master > b + 0.05, before), 'menu: right on the d-pad raises the volume');
+  await page.evaluate(() => { window.__pad.release('right'); window.__pad.press('up'); });
+  check(await waitFor(page, () => window.__test.menu().focus === 0), 'menu: up returns to Resume');
+  await page.evaluate(() => { window.__pad.release('up'); window.__pad.press('a'); });
+  check(await waitFor(page, () => !window.__test.menu().open), 'menu: A on Resume closes it');
+  await advance(page, 3);
+  check(!(await inputNow(page)).spin, 'menu: the A that chose Resume does not reach the game');
+  await page.evaluate(() => window.__pad.release('a'));
+  await page.waitForTimeout(50);
+  await advance(page, 1);
+  await page.evaluate(() => window.__pad.press('a'));
+  await advance(page, 1);
+  check((await inputNow(page)).spin, 'menu: a fresh press of A reaches the game again');
+  await page.evaluate(() => window.__pad.reset());
+  await advance(page, 1);
+  await page.evaluate(() => window.__pad.press('start'));
+  await waitFor(page, () => window.__test.menu().open);
+  await page.evaluate(() => { window.__pad.release('start'); window.__pad.press('b'); });
+  check(await waitFor(page, () => !window.__test.menu().open), 'menu: B closes it');
+  await page.evaluate(() => window.__pad.reset());
+
+  // Persisted
+  await page.reload();
+  await page.waitForFunction(() => window.__test, null, { timeout: 30000 });
+  st = await settingsNow(page);
+  check(st.renderScale === 0.75 && st.textScale === 1.25 && st.reduceFlashing && st.master > 0.25, `settings survive a reload (${JSON.stringify(st)})`);
+  await advance(page, 1);
+}
+
+/** The menu by touch: the round button opens it, a tap on Resume closes it. */
+async function phoneMenu(page, check) {
+  const finger = await touch(page);
+  const b = await page.locator('.short-pause-button').boundingBox();
+  check(!!b && b.width >= 40 && b.height >= 40, `menu: the pause button is big enough for a finger (${b && b.width} px)`);
+  await finger.tap(b.x + b.width / 2, b.y + b.height / 2);
+  check(await waitFor(page, () => window.__test.menu().open), 'menu: tapping the pause button opens it');
+  await shot(page, 'smoke-phone-menu.png');
+  const r = await page.locator('.short-pause [data-id=resume]').boundingBox();
+  await finger.tap(r.x + r.width / 2, r.y + r.height / 2);
+  check(await waitFor(page, () => !window.__test.menu().open), 'menu: tapping Resume closes it');
+  await advance(page, 2);
+  check(!(await inputNow(page)).spin, 'menu: the tap on Resume does not reach the game');
+}
+
 async function phoneInput(page, check) {
   const vp = page.viewportSize();
   const finger = await touch(page);
@@ -178,7 +281,12 @@ withPage(
   },
   async (page, check) => {
     await baseChecks(page, check);
-    if (phone) await phoneInput(page, check);
-    else await desktopInput(page, check);
+    if (phone) {
+      await phoneInput(page, check);
+      await phoneMenu(page, check);
+    } else {
+      await desktopInput(page, check);
+      await desktopMenu(page, check);
+    }
   },
 );

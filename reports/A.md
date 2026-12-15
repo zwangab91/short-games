@@ -121,3 +121,49 @@ extension (`x.ogg`, `x.m4a`) together.
 
 **Not verified:** that anything sounds right (nobody listened), Safari and iOS unlock behaviour, `.m4a`
 decoding, latency on real hardware, sound in Electron.
+
+## A1, part 3 — settings and the pause menu (15 Dec 2026)
+
+**On main:** `createSettings`, `applySettings` and `mountPauseMenu` from `@short/kit`, the menu's text in
+`kit/content/strings.en.json` (keys `kit.*`, `ai-draft`, now checked by `npm run provenance` as "kit"), and
+`input.suppress()`. The template mounts the menu.
+
+Switching from a stand-in (or adding a menu for the first time):
+
+```ts
+import { createSettings, createStrings, kitStrings, mountPauseMenu } from '@short/kit';
+const t = createStrings({ ...kitStrings, ...(table as StringTable) }, onMissing); // the menu's labels come from t
+const settings = await createSettings(platform, '<game>');                        // saved per game; top-level await is fine
+let paused = false;
+const menu = mountPauseMenu({ root: document.body, t, settings, platform, audio, input,
+  onPause: (p) => { paused = p; } });            // your fixed-step update returns early while paused; keep rendering
+settings.onChange(resize);                        // and use settings.get().renderScale in your pixel ratio / createLowRes
+```
+
+- Opens on Escape, the pad's Start, a round pause button top-right (the way in on a phone; `button: false` hides
+  it if your HUD has its own, then call `menu.open()` from it), the Steam overlay, and the page being hidden.
+- Mouse, finger, keyboard (arrows, Enter, Escape) and gamepad (d-pad or stick, A, B/Start, left/right to change
+  a value) each work alone.
+- Pass `audio` and `input`: sound is suspended while open and the volumes are applied; on resume, whatever is
+  still held (the A or the tap that chose Resume) is ignored until released.
+- `extra: [{ label: t('…'), action() {} }]` adds your own rows under Resume (e.g. "Restart night").
+- Settings: `master`, `sfx`, `music`, `fullscreen`, `renderScale` (1, 0.75, 0.5), `textScale` (1, 1.25, 1.5:
+  root font size, so HUDs written in `rem` grow), `reduceFlashing` (read `settings.get().reduceFlashing` for
+  anything you flash), `language`.
+- Override any menu line by putting the same `kit.*` key in your game's table.
+- For smoke tests expose `menu: () => menu.describe()` and `settings: () => settings.get()`; see `desktopMenu`
+  and `phoneMenu` in `games/_template/test/smoke.cjs`.
+
+**Verified here:** settings unit tests (defaults in the platform language, saved and reloaded per game, cleaning
+of bad values, a corrupted save) and a `suppress()` test. In headless Chromium, desktop: Escape opens the menu
+with Resume focused; the rules stop and sound is suspended while it is open; clicking the Volume slider sets it
+and the master gain follows the squared curve; Resolution 75% shrinks the canvas to 960 px; Text size 125% sets
+the root font size; Fullscreen enters real fullscreen and the row shows it; Reduce flashing marks `<html>`;
+arrow keys move the focus; Resume by click resumes with no stray input; the simulated pad alone opens (Start),
+moves (d-pad), raises the volume (right), resumes (A on Resume, and that A never reaches the game; a fresh A
+does) and closes (B); settings survive a reload. Emulated Pixel 7: the pause button is 44 px, a tap opens the
+menu, a tap on Resume closes it without reaching the game; on a short landscape screen the menu switches to
+two columns and fits without scrolling (screenshot checked). The same desktop checks pass on the `file://` demo.
+
+**Not verified:** a real gamepad, Safari and iPhone, the Steam overlay opening it (needs the shell), how the
+menu reads with the owner's own wording.

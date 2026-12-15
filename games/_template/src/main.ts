@@ -1,5 +1,19 @@
 import * as THREE from 'three';
-import { createAudio, createInput, createLoop, createStrings, getPlatform, makeRng, type AudioStats, type InputLog, type StringTable } from '@short/kit';
+import {
+  createAudio,
+  createInput,
+  createLoop,
+  createSettings,
+  createStrings,
+  getPlatform,
+  kitStrings,
+  makeRng,
+  mountPauseMenu,
+  type AudioStats,
+  type InputLog,
+  type Settings,
+  type StringTable,
+} from '@short/kit';
 import table from '../content/strings.en.json';
 import { newGame, update, type Actions, type GameState } from './game';
 
@@ -12,7 +26,9 @@ const testMode = params.has('test');
 const HZ = 60;
 
 const platform = getPlatform({ game: 'template' });
-const t = createStrings(table as StringTable, (key) => console.error('missing string: ' + key));
+// One t() for the game's lines and the kit's (pause menu); the game's table can override any kit.* line.
+const t = createStrings({ ...kitStrings, ...(table as StringTable) }, (key) => console.error('missing string: ' + key));
+const settings = await createSettings(platform, 'template');
 let state: GameState = newGame(makeRng(seed));
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -58,7 +74,8 @@ scene.add(key);
 function resize(): void {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // The player's render-scale setting: fewer pixels on weak hardware.
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * settings.get().renderScale);
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -76,7 +93,24 @@ function draw(): void {
   prompt.textContent = t('hud.prompt.' + input.device);
 }
 
+/* Pause and settings menu: Escape, the pad's Start, the round button top-right (touch), the Steam overlay,
+   or hiding the page open it. While it is open the rules stop; drawing goes on. */
+let paused = false;
+const menu = mountPauseMenu({
+  root: document.body,
+  t,
+  settings,
+  platform,
+  audio,
+  input,
+  onPause: (p) => {
+    paused = p;
+  },
+});
+settings.onChange(resize);
+
 function step(dt: number): void {
+  if (paused) return;
   for (const e of update(state, dt, readActions())) {
     if (e.type === 'tap') audio.play('blip', { bus: 'sfx', rate: 1 + 0.05 * (e.count % 5) });
   }
@@ -106,6 +140,13 @@ const hook = {
   /** The sound graph: unlocked yet, voices started per bus, peak level on the master output. */
   audio(): AudioStats {
     return audio.stats();
+  },
+  /** The pause menu: open or not, its rows, and which has focus. */
+  menu(): ReturnType<typeof menu.describe> {
+    return menu.describe();
+  },
+  settings(): Settings {
+    return settings.get();
   },
   record(): void {
     input.record();

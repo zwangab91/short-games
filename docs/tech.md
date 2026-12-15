@@ -211,6 +211,16 @@ Notes for A1:
   `load()` picks the `.m4a` beside an `.ogg` where `canPlayType` says Ogg Vorbis cannot play, resolves
   through `assetUrl()`, and logs failures instead of throwing. A gamepad button is not a user gesture
   to a browser, so the web build cannot start sound from the pad alone.
+- **Settings and menu as built**: `SettingsStore` adds `flush()`; kit also exports `applySettings(s, { audio })`
+  (volumes on a squared curve: sfx also drives the ui and ambience buses; text size as the root font size and
+  `--text-scale`; `data-reduce-flashing` on `<html>`), `cleanSettings`, `defaultSettings`, `volumeCurve`,
+  `RENDER_SCALES`, `TEXT_SCALES`, and `kitStrings` (the menu's text, keys `kit.*`, in
+  `kit/content/strings.en.json`; build t from `{ ...kitStrings, ...gameTable }`). `mountPauseMenu` takes
+  optional `audio` (paused with the menu, volumes applied), `input` (on resume, `input.suppress()` so the press
+  that chose Resume never reaches the game; `suppress()` is new on `Input`), `button` (the round pause button,
+  the only way in on a phone), `pauseOnHide`, `getGamepads`; the handle adds `describe()` and `dispose()`.
+  While open it swallows key events so the game never sees them. In a browser the fullscreen row follows the
+  document's real state and is left out where the browser has no fullscreen (iPhone).
 
 - Input is polled per step so that a recording replays exactly. `held()` is what House Edge's
   hold-to-watch and hold-to-stamp use.
