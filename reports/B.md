@@ -212,3 +212,114 @@ with the real coin and scale.
    the string table. Provenance passes; noted for translation.
 5. Devices cost 10 to 42 draw calls and up to 1,800 triangles; fine for Steam Deck class on paper, not
    measured on a GPU here.
+
+## B4, part 1: light on the tall devices, rounds that differ, a clean title (15 Dec 2026)
+
+**Play it:** `demos/house-edge.html` (rebuilt; both smokes pass on it from `file://`).
+
+**What changed.**
+
+- **Light.** The candle stands left of and behind the device, so every face turned to the player got
+  no light at all: the drum and the slot cabinet read as black boxes. A faint warm light now comes back
+  off the felt in front of the device. It is a fixed share (0.16) of the candle's own light, so it
+  flickers, gutters and dies with the flame. It reaches about 0.75 m, which stops short of the wall and
+  the House's man. The drum now reads as a hooped wooden barrel with its hatch plate, and the slot
+  cabinet shows its skull crest. The coin and die tables stay as dark as before.
+- **Rounds that differ.** The controller now gives each round its index at the table, and the devices
+  use it for the motion only:
+  - coin: arc height, number of turns and landing wobble;
+  - die: tumble axis and length;
+  - drum: two or three turns.
+
+  The face shown and where the device comes to rest never depend on the index, so the last frame of a
+  round matches the resting pose exactly. The wheel, cards, slots and shells already varied through
+  their outcome detail.
+- **Title screen.** The Night 1 card used to show through the title overlay, two layers of text on
+  top of each other. It is hidden now while the title is up, and so is the status column.
+- **Render.** The dither pass now runs through the kit's `createLowRes` post hook instead of the
+  game's own render target.
+
+**Time per case** (median seconds, from `test/timing.test.ts`, three scripted policies, 40 seeds per
+night). Unchanged, because the timing belongs to the controller and was not touched:
+
+| Policy | Overall | Night 1 | Night 2 |
+|---|---|---|---|
+| careful, holds Watch | 11.6 | 11.4 | 12.1 |
+| careful, taps one round at a time | 26.2 | 26.5 | 25.1 |
+| hasty, holds Watch | 8.5 | 8.4 | 8.6 |
+
+**Checked here:**
+
+- `npm run check`, and both smokes on the build and on the demo file.
+- By eye:
+  - the title screen at 1280×720 and at phone size (863×360), before and after the fix;
+  - one mid-round frame each of coin, die, drum and slots, before and after the light;
+  - three consecutive rounds of coin, die and drum, mid-flight and at rest.
+
+  The first try at varying the coin's arc threw it out of the top of the frame while the camera leans
+  in. The arc is now capped at its old height.
+
+**What felt wrong, or is open:**
+
+1. The House's man still barely reads. He is meant to be mostly dark, but his eyes are the only thing
+   that shows. Next for B4.
+2. On a narrow window the chalk labels are pushed back inside the screen and can sit on the end of a
+   chalk line.
+3. Not checked here: real GPU speed (the extra light is one more point light on every lit material),
+   sound on speakers, and gamepads.
+
+## B4, part 2: the House's man, and six store shots (15 Dec 2026)
+
+**Play it:** `demos/house-edge.html` (rebuilt; both smokes pass on it from `file://`).
+
+**The House's man.** Until now his head sat above the top of the frame, so he showed only as a
+dark column. He now sits low and hunched across the table:
+
+- his face and the two glints of his eyes are at the top of the frame, above the device;
+- his gloved hands lie still on the far edge of the felt, one either side of the device (they never
+  move, so nothing is animated);
+- his coat stays darker than any device, so the devices stand out against him. A lighter coat was
+  tried first: it merged with the slot cabinet and made the machine look taller than it is.
+
+**Store screenshots.** `docs/platform.md` asks for at least five, 1920 × 1080 or larger, gameplay
+only, captured from reel mode on a real GPU. There are now six shot reels, each ending on its
+picture. To capture one on a machine with a GPU, take its last frame, for example:
+
+```
+npm run reel -w games/house-edge -- shot-coin --from 14 --to 14
+```
+
+| Reel | Last frame | The picture |
+|---|---|---|
+| `shot-coin` | 14 | a heavy coin in the air, skull up, the stack leaning to the crooked line |
+| `shot-wheel` | 12 | the ball on the rim of a magnet wheel, the man watching |
+| `shot-slots` | 80 | the back of a starved slot machine open on its bent pawl |
+| `shot-shells` | 80 | the mirror catching the claw palming the pea |
+| `shot-reveal` | 200 | RIGGED on a loaded die, the jar full, "Right. One mark struck off your debt." |
+| `shot-gutter` | 14 | the last of the candle under a coin in the air |
+
+The seeds were picked with the rules: each table is crooked, and the tool reads it where a tool is
+shown. Nothing is staged; the same seed plays the same game for anyone. `test/reels.test.ts` fails if
+a rules change moves any of them. A seventh, "stamping in the dark", was tried and dropped: at
+1920 × 1080 it is a black frame with two stamps.
+
+`reelRun` now accepts any `night<N>-table<T>[-looks<L>]` start, not only Night 1 table 2.
+
+**Chalk labels.** At the right edge of the screen a label used to be pushed back onto the end of its
+own chalk line. It now also steps one line-height up or down, away from the other label, and sits
+clear of the line (seen in the guttering-candle shot).
+
+**Time per case:** unchanged (11.6 s careful holding Watch, 26.2 s careful tapping, 8.5 s hasty).
+
+**Checked here:**
+
+- `npm run check`, and both smokes on the build and on the demo file.
+- All six shots previewed at 1920 × 1080 in software rendering and looked at.
+- The man looked at in coin, die, drum, wheel and slots frames, on desktop and phone.
+
+**Open:**
+
+1. On the right of a 1920-wide frame the chip stack leans outward (wide-angle perspective). It reads,
+   but the owner may want the slate nearer the middle for store shots.
+2. The shots need recapturing on a real GPU; these previews say nothing about speed or the final
+   look of the dither.

@@ -178,7 +178,7 @@ function rodBetween(m: THREE.Object3D, a: THREE.Vector3Like, b: THREE.Vector3Lik
 /** What each builder returns; createDevice adds the id and dispose. */
 interface Parts {
   root: THREE.Object3D;
-  round(t: number, cosmetic: number, hit: boolean): void;
+  round(t: number, cosmetic: number, hit: boolean, variant?: number): void;
   rest(last: null | { cosmetic: number; hit: boolean }): void;
   tool(t: number | null, positive: boolean): void;
 }
@@ -366,8 +366,10 @@ function buildCoin(k: Kit): Parts {
 
   const parts: Parts = {
     root,
-    round(t, _cosmetic, hit) {
+    round(t, _cosmetic, hit, variant = 0) {
       hideTool();
+      // the round index varies the flick (arc height, turns, wobble), never the face or the landing
+      const vh = hash01(variant * 17 + 3);
       const heads = hit; // cosmetic 0 = heads, 1 = tails: the hit decides, and they always agree
       // Plate: a slight press, a snap, then back down.
       const press = seg(t, 0, 0.14);
@@ -384,12 +386,12 @@ function buildCoin(k: Kit): Parts {
       }
       coin.position.set(
         lerp(ON_PLATE.x, LAND.x, s),
-        lerp(ON_PLATE.y, LAND.y, s) + 4 * 0.24 * s * (1 - s) + bounce(land, 2, 0.018),
+        lerp(ON_PLATE.y, LAND.y, s) + 4 * (0.17 + 0.07 * vh) * s * (1 - s) + bounce(land, 2, 0.012 + 0.012 * hash01(variant * 5 + 1)),
         lerp(ON_PLATE.z, LAND.z, s),
       );
-      const turns = 5;
+      const turns = 4 + Math.floor(vh * 3);
       const spin = (1 - easeOut(s)) * turns * TAU;
-      const wobble = 0.35 * (1 - land) * Math.sin(land * Math.PI * 4) * (land > 0 ? 1 : 0);
+      const wobble = (0.22 + 0.26 * hash01(variant * 11 + 7)) * (1 - land) * Math.sin(land * Math.PI * 4) * (land > 0 ? 1 : 0);
       coin.rotation.set((heads ? 0 : Math.PI) + spin, 0, wobble);
     },
     rest(last) {
@@ -570,7 +572,7 @@ function buildDie(k: Kit): Parts {
 
   const parts: Parts = {
     root,
-    round(t, cosmetic, hit) {
+    round(t, cosmetic, hit, variant = 0) {
       hideTool();
       const face = hit ? 6 : Math.min(5, Math.max(1, Math.round(cosmetic)));
       const a = cupAngle(t);
@@ -595,8 +597,9 @@ function buildDie(k: Kit): Parts {
         die.position.lerpVectors(ground, LAND, easeOut(roll));
         die.position.y = DIE / 2 + bounce(roll, 3, 0.022);
       }
-      _axis.set(1, 0, 0.25).normalize();
-      _qb.setFromAxisAngle(_axis, (1 - easeOut(s)) * 3.5 * Math.PI);
+      // the round index varies the tumble's axis and length; it unwinds to the same resting face
+      _axis.set(1, 0, 0.6 * hash01(variant * 13 + 2) - 0.2).normalize();
+      _qb.setFromAxisAngle(_axis, (1 - easeOut(s)) * (2.5 + 2 * hash01(variant * 7 + 9)) * Math.PI);
       q.copy(qFinal).premultiply(_qb);
       die.quaternion.copy(q);
     },
@@ -1217,9 +1220,10 @@ function buildDrum(k: Kit): Parts {
 
   const parts: Parts = {
     root,
-    round(t, cosmetic, hit) {
+    round(t, cosmetic, hit, variant = 0) {
       hideTool();
-      drum.rotation.x = -TAU * 2 * smooth(seg(t, 0, 0.46));
+      // two or three whole turns (the hatch ends where it started), by the round index
+      drum.rotation.x = -TAU * (2 + Math.floor(hash01(variant * 19 + 4) * 2)) * smooth(seg(t, 0, 0.46));
       placeDrawn(hit, cosmetic);
       ball.visible = t >= 0.44;
       const roll = seg(t, 0.44, 0.58);
