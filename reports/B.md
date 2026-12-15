@@ -267,3 +267,59 @@ night). Unchanged, because the timing belongs to the controller and was not touc
    chalk line.
 3. Not checked here: real GPU speed (the extra light is one more point light on every lit material),
    sound on speakers, and gamepads.
+
+## B4, part 2: the House's man, and six store shots (15 Dec 2026)
+
+**Play it:** `demos/house-edge.html` (rebuilt; both smokes pass on it from `file://`).
+
+**The House's man.** Until now his head sat above the top of the frame, so he showed only as a
+dark column. He now sits low and hunched across the table:
+
+- his face and the two glints of his eyes are at the top of the frame, above the device;
+- his gloved hands lie still on the far edge of the felt, one either side of the device (they never
+  move, so nothing is animated);
+- his coat stays darker than any device, so the devices stand out against him. A lighter coat was
+  tried first: it merged with the slot cabinet and made the machine look taller than it is.
+
+**Store screenshots.** `docs/platform.md` asks for at least five, 1920 × 1080 or larger, gameplay
+only, captured from reel mode on a real GPU. There are now six shot reels, each ending on its
+picture. To capture one on a machine with a GPU, take its last frame, for example:
+
+```
+npm run reel -w games/house-edge -- shot-coin --from 14 --to 14
+```
+
+| Reel | Last frame | The picture |
+|---|---|---|
+| `shot-coin` | 14 | a heavy coin in the air, skull up, the stack leaning to the crooked line |
+| `shot-wheel` | 12 | the ball on the rim of a magnet wheel, the man watching |
+| `shot-slots` | 80 | the back of a starved slot machine open on its bent pawl |
+| `shot-shells` | 80 | the mirror catching the claw palming the pea |
+| `shot-reveal` | 200 | RIGGED on a loaded die, the jar full, "Right. One mark struck off your debt." |
+| `shot-gutter` | 14 | the last of the candle under a coin in the air |
+
+The seeds were picked with the rules: each table is crooked, and the tool reads it where a tool is
+shown. Nothing is staged; the same seed plays the same game for anyone. `test/reels.test.ts` fails if
+a rules change moves any of them. A seventh, "stamping in the dark", was tried and dropped: at
+1920 × 1080 it is a black frame with two stamps.
+
+`reelRun` now accepts any `night<N>-table<T>[-looks<L>]` start, not only Night 1 table 2.
+
+**Chalk labels.** At the right edge of the screen a label used to be pushed back onto the end of its
+own chalk line. It now also steps one line-height up or down, away from the other label, and sits
+clear of the line (seen in the guttering-candle shot).
+
+**Time per case:** unchanged (11.6 s careful holding Watch, 26.2 s careful tapping, 8.5 s hasty).
+
+**Checked here:**
+
+- `npm run check`, and both smokes on the build and on the demo file.
+- All six shots previewed at 1920 × 1080 in software rendering and looked at.
+- The man looked at in coin, die, drum, wheel and slots frames, on desktop and phone.
+
+**Open:**
+
+1. On the right of a 1920-wide frame the chip stack leans outward (wide-angle perspective). It reads,
+   but the owner may want the slate nearer the middle for store shots.
+2. The shots need recapturing on a real GPU; these previews say nothing about speed or the final
+   look of the dither.

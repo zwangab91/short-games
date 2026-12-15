@@ -80,6 +80,8 @@ const COL = {
 const STACK = { x: 0.48, z: -0.1, r: 0.034, maxH: 0.33 };
 const SLATE = { x: STACK.x, z: STACK.z - STACK.r - 0.012, w: 0.24, h: 0.38, base: 0.0 };
 const CANDLE = { x: -0.46, z: -0.14, maxH: 0.24, r: 0.028 };
+const MAN = { y: -0.3, z: 0.08 };
+const MAN_HANDS = { x: 0.34, z: -0.6 };
 const BOUNCE = { x: -0.16, y: 0.05, z: 0.32, share: 0.16 };
 const MAX_CHIPS = 400;
 
@@ -109,10 +111,11 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
 
   // ---- the House's man across the table: a still dark shape, two glints
   const man = new THREE.Group();
-  const coat = mat(0x0e0d10, 1);
+  // darker than any device, so a device always stands out against him; his face and hands are what read
+  const coat = mat(0x121015, 1);
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.27, 0.75, 10), coat);
   torso.position.set(0, 0.18, -1.0);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), mat(0x1a1513, 0.9));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), mat(0x3a2a22, 0.9));
   head.position.set(0, 0.66, -0.98);
   const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.1, 10), coat);
   hat.position.set(0, 0.79, -0.98);
@@ -123,7 +126,31 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
   const eyeR = eyeL.clone();
   eyeL.position.set(-0.038, 0.67, -0.885);
   eyeR.position.set(0.038, 0.67, -0.885);
+  // his hands lie still on the far edge of the felt, either side of the device; they never move
+  const manGlove = mat(COL.glove, 0.8);
+  const hands: THREE.Object3D[] = [];
+  for (const sx of [-1, 1]) {
+    const h = new THREE.Group();
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.022, 0.085), manGlove);
+    palm.position.y = 0.011;
+    h.add(palm);
+    for (let i = 0; i < 4; i++) {
+      const f = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.06), manGlove);
+      f.position.set(-0.027 + i * 0.018, 0.007, 0.068);
+      h.add(f);
+    }
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.014, 0.045), manGlove);
+    thumb.position.set(-sx * 0.045, 0.007, 0.03);
+    thumb.rotation.y = sx * 0.6;
+    h.add(thumb);
+    h.position.set(sx * MAN_HANDS.x, 0, MAN_HANDS.z);
+    h.rotation.y = -sx * 0.25;
+    hands.push(h);
+  }
   man.add(torso, head, hat, brim, eyeL, eyeR);
+  // seated low and hunched over the table, so his face sits at the top of the frame, above the device
+  man.position.set(0, MAN.y, MAN.z);
+  scene.add(...hands);
   scene.add(man);
 
   // ---- candle
