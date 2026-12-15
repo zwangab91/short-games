@@ -2,8 +2,8 @@
    while simulated players play whole campaigns through the real reducer. */
 import { describe, expect, it } from 'vitest';
 import { makeRng, seedFrom } from '@short/kit';
-import { apply, cloneRun, decide, isRigged, NIGHTS, newRun, type PlayerId, type RunState } from '../src/rules';
-import { ACHIEVEMENTS, QUIET_NIGHT, earned, type AchievementId } from '../src/game/achievements';
+import { apply, cloneRun, decide, isRigged, marks, NIGHTS, newRun, newShift, playShift, type PlayerId, type RunState } from '../src/rules';
+import { ACHIEVEMENTS, QUIET_NIGHT, SHIFT_MARKS, earned, type AchievementId } from '../src/game/achievements';
 import { DEMO_LAST_NIGHT, NIGHTS_AFTER_DEMO, demoOver } from '../src/game/demo';
 
 interface Played {
@@ -111,6 +111,37 @@ describe('achievements', () => {
     expect(got).toContain('CAMPAIGN_DONE');
     expect(got).not.toContain('ALL_FIVE');
     expect(got).toContain('THIRD_OF_CANDLE');
+  });
+});
+
+describe('Graveyard Shift achievements', () => {
+  it('10, 25 and 50 tables are earned at exactly those counts, and nothing of the campaign is', () => {
+    // every stamp the truth, without a look: the shift never ends, so it can be stopped at any count
+    const s = newShift(31);
+    const seen: Record<string, number> = {};
+    while (marks(s) < 52) {
+      apply(s, s.phase === 'case' ? { type: 'stamp', verdict: isRigged(s) ? 'rigged' : 'fair' } : { type: 'next' });
+      for (const a of earned(s, { liveOddsUsed: false })) seen[a] ??= marks(s);
+    }
+    expect(seen).toEqual({ SHIFT_10: 10, SHIFT_25: 25, SHIFT_50: 50 });
+  });
+
+  it('an ended shift earns no campaign achievement, and a campaign never earns a shift one', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = newShift(seed);
+      playShift(s, 'careful', makeRng(seedFrom(seed, 'h')));
+      expect(s.phase).toBe('done');
+      const got = earned(s, { liveOddsUsed: false });
+      for (const a of got) expect(['RIGHT_IN_THE_DARK', 'EVERY_TOOL', 'SHIFT_10', 'SHIFT_25', 'SHIFT_50']).toContain(a);
+      for (const [id, n] of Object.entries(SHIFT_MARKS)) expect(got.includes(id as AchievementId), `seed ${seed} ${id}`).toBe(marks(s) >= n);
+    }
+    const c = play(2, 'careful');
+    expect([...c.union].filter((a) => a.startsWith('SHIFT_'))).toEqual([]);
+  });
+
+  it('the wording states the same counts as the code', async () => {
+    const table = (await import('../content/strings.en.json')).default as Record<string, { text: string }>;
+    for (const [id, n] of Object.entries(SHIFT_MARKS)) expect(table[`ach.${id}.desc`]!.text).toContain(`${n} tables`);
   });
 });
 
