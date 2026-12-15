@@ -62,6 +62,18 @@
 
       .overlay { position: absolute; inset: 0; pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6em; text-align: center; padding: 1em; box-sizing: border-box; }
       .reel .prompt { display: none; }
+      /* the kit's pause menu, dressed for the back room (game-side override, `body` to outrank the kit's later style tag; the kit is unchanged) */
+      body .short-pause { background: radial-gradient(ellipse at center, #0b0a08cc 0%, #000000f0 75%); font-family: Georgia, 'Times New Roman', serif; color: var(--bone); }
+      body .short-pause__panel { background: #14110c; border-color: #3b3222; box-shadow: 0 1rem 3rem #000c, inset 0 0 0 1px #00000080; }
+      body .short-pause__title { color: var(--tallow); font-weight: normal; letter-spacing: 0.04em; }
+      body .short-pause__heading { color: #8d8269; }
+      body .short-pause__item { background: #1d1912; border-radius: 0.2rem; }
+      body .short-pause__item:hover { background: #262016; }
+      body .short-pause__item--primary { background: #3a2f17; }
+      body .short-pause__item.is-focus, body .short-pause__item:focus-visible { border-color: var(--tallow); }
+      body .short-pause__value { color: var(--tallow); font-family: ui-monospace, Menlo, Consolas, monospace; }
+      body .short-pause-button { background: #0008; border-color: #e8c97a66; }
+      body .short-pause-button span { background: var(--tallow); }
       .card, .title { background: radial-gradient(ellipse at center, #0b0a08dd 0%, #000000f2 70%); }
       .card-kicker { color: #a49a84; letter-spacing: 0.2em; text-transform: uppercase; font-size: 0.8em; }
       .card-title { color: var(--tallow); font-size: 1.9em; }
