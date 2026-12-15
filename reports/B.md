@@ -124,3 +124,202 @@ Nights 1 and 2 through the step-counted controller at the real timing; lower bou
 **Not checked here (needs a person or hardware):** real GPU speed (headless runs on SwiftShader), how
 it feels to hold a stamp under pressure, sound on real speakers, a real phone (iPhone and Android, B4),
 a real gamepad.
+
+## B3, part 1: achievements, endings, demo cut (15 Dec 2026)
+
+**What works now, on top of B2.**
+
+- **Achievements** (`src/game/achievements.ts`), unlocked through `platform.unlock` and read from the run
+  state alone, so a reload earns the same ones: `NIGHT_CLEARED`, `CAMPAIGN_DONE`, `ALL_FIVE`, `ONE_LEFT`,
+  `QUIET_NIGHT_CLEAN` (Night 7 with no honest table stamped RIGGED), `THIRD_OF_CANDLE`,
+  `RIGHT_IN_THE_DARK`, `EVERY_TOOL`, `NO_LIVE_ODDS`. Names and descriptions are `ach.*` strings. The
+  three Graveyard Shift ones wait for B5. The ids are written as Steam API names.
+- **Two endings** after Night 8: one if the House never had to sew fingers back on, one if it did, each
+  with a ledger line (tables, stamped right, fingers, nights started over). Which split to use is
+  question 7.
+- **Demo cut**: a `VITE_DEMO=1` build (or `?demo=1`) stops after Night 3 on a wishlist card that opens
+  the store page through the platform, and never continues a save from a later night.
+- **Save version 2** adds whether live odds was ever on during the run, migrated from version 1.
+- The low-resolution render is now the kit's `createLowRes`; the dither and vignette are House Edge's
+  own pass (`src/view/screen.ts`). The input and render stand-ins are gone.
+- All eight nights open, play to the end and show their placards, charge sheets, tips and tool cards
+  (`?night=N`). Two strings that could not agree with a count of 1 ("1 honest ones", "1 looks") now put
+  the count first.
+
+- **Two reels** for trailers and GIFs (spec B4): `case` (seed 2: read the papers, tap three looks,
+  fast-watch, the scale reads heavy, RIGGED, the reveal; 23 s) and `stamp` (seed 1: 7 heads in 14, the
+  scale wrongly reads level, FAIR, the reveal and the finger cut; 14 s). Seeds were picked with the rules;
+  nothing is staged. `npm run reel -w games/house-edge -- case` writes the frames here; on the owner's
+  machine `?reel=case` plays it in real time for a screen recorder. A reel never touches the save. Frames
+  looked at here: both reels, every 30th to 50th frame.
+- The kit's pause menu now wears the game's palette and serif (game-side CSS). It still shows a Music
+  slider, which does nothing in House Edge (there is no music; the drone follows Effects).
+- Chalk labels stay inside the window when the camera leans in (the reel showed "crooked" running off
+  the right edge).
+
+**Time per case:** unchanged, as the table's timing did not change (rerun of `test/timing.test.ts`):
+careful holding Watch 11.6 s, careful tapping 26.2 s, hasty 8.5 s.
+
+**Checked here:** `npm run check` (24 files, 216 tests, every smoke); achievements against an oracle
+built from the rules' own events over whole simulated campaigns for five players; the save migration
+through `createSave`; the desktop smoke now also plays Night 8 to an ending card, checks the campaign
+achievement, and plays the demo cut to its wishlist card; `npm run smoke:demo` on the new
+`demos/house-edge.html`. Screenshots looked at: the ending card, the demo's end card, Nights 1 to 8.
+
+**Still to do in B3:** the seven real devices and their tools (being built: coin and scale, die and
+float glass, cards and UV lamp, wheel and spirit level, drum and peek, slot machine and back panel,
+shells and mirror); until they land every table shows the placeholder brass block.
+
+## B3, part 2: the seven devices and their tools (15 Dec 2026)
+
+**Play it:** `demos/house-edge.html`; `?night=N` jumps to a night (3 drum and cards, 4 wheel, 6 slots and
+shells, 7 cards, die, wheel and shells).
+
+**What works now.** Every table has its own device, built from simple shapes in code and running itself
+(no hands), with its tool (`src/view/devices.ts`; preview page `dev/devices.html` under `npm run dev`):
+
+| Device | A round | Its tool |
+|---|---|---|
+| Coin | a brass flipper throws it; heads is a black boss with a bone skull, tails plain brass | scale: tips to the coin side, or level |
+| Die | a leather cup tips it out, the face on top is the roll; on a miss the six is turned away | float glass: settles six-up again and again, or tumbles |
+| Cards | a paddle pushes one from the shoe and it flips; faces drawn in code | UV lamp: glowing marks on the backs, or clean backs |
+| Wheel | 12 numbered pockets, the House's three in tallow with a skull; the ball spirals in | spirit level: bubble past the ring, or centred |
+| Drum | a crank turns it twice and one ball rolls down a chute; yours are black with a tallow band | peek: the hatch opens on the balls left (1 or 4 of yours) |
+| Slots | three reels stop left to right; a faint lamp behind the window | open the back: a bent pawl and a brake shoe, or straight pawls |
+| Shells | brass arms show the pea, then swap; your pick lifts first | mirror: a claw palming the pea, or the pea where it should be |
+
+Every pose agrees with the rules' outcome and cosmetic detail exactly (the device forces the detail into
+range if they ever disagreed, and the hit wins). Small devices stand larger on the felt so the outcome
+reads from the chair. A finished tool stays on the table until the next round, then the device returns.
+
+**Time per case:** unchanged (the timing is the controller's, not the devices'): careful holding Watch
+11.6 s, careful tapping 26.2 s, hasty 8.5 s.
+
+**Checked here:** `npm run check`; both smokes and both on the demo file; all eight nights opened, a tool
+used and the night played to the end with no page errors; one mid-round frame per device and the tool
+poses looked at by eye; the devices' builder stress-tested every cosmetic value at seven points of a
+round with no errors, and `dispose()` frees every geometry and texture it made. Both reels recaptured
+with the real coin and scale.
+
+**What felt wrong, or is open:**
+
+1. The slot machine's cabinet front is nearly black in candlelight; the reels read only because of the
+   faint lamp behind them. The drum is dim too. B4's lighting pass should look at both.
+2. The scale at the coin's size stands tall enough to reach the House's man; it reads, but crowds.
+3. A device repeats the same motion for the same outcome (the same shell shuffle for the same pea).
+   Feeding the round number in as a variant would vary it without any state; not done.
+4. Card ranks, "BAR", the wheel numerals and the coin's "1" are drawn on canvases in code, not taken from
+   the string table. Provenance passes; noted for translation.
+5. Devices cost 10 to 42 draw calls and up to 1,800 triangles; fine for Steam Deck class on paper, not
+   measured on a GPU here.
+
+## B4, part 1: light on the tall devices, rounds that differ, a clean title (15 Dec 2026)
+
+**Play it:** `demos/house-edge.html` (rebuilt; both smokes pass on it from `file://`).
+
+**What changed.**
+
+- **Light.** The candle stands left of and behind the device, so every face turned to the player got
+  no light at all: the drum and the slot cabinet read as black boxes. A faint warm light now comes back
+  off the felt in front of the device. It is a fixed share (0.16) of the candle's own light, so it
+  flickers, gutters and dies with the flame. It reaches about 0.75 m, which stops short of the wall and
+  the House's man. The drum now reads as a hooped wooden barrel with its hatch plate, and the slot
+  cabinet shows its skull crest. The coin and die tables stay as dark as before.
+- **Rounds that differ.** The controller now gives each round its index at the table, and the devices
+  use it for the motion only:
+  - coin: arc height, number of turns and landing wobble;
+  - die: tumble axis and length;
+  - drum: two or three turns.
+
+  The face shown and where the device comes to rest never depend on the index, so the last frame of a
+  round matches the resting pose exactly. The wheel, cards, slots and shells already varied through
+  their outcome detail.
+- **Title screen.** The Night 1 card used to show through the title overlay, two layers of text on
+  top of each other. It is hidden now while the title is up, and so is the status column.
+- **Render.** The dither pass now runs through the kit's `createLowRes` post hook instead of the
+  game's own render target.
+
+**Time per case** (median seconds, from `test/timing.test.ts`, three scripted policies, 40 seeds per
+night). Unchanged, because the timing belongs to the controller and was not touched:
+
+| Policy | Overall | Night 1 | Night 2 |
+|---|---|---|---|
+| careful, holds Watch | 11.6 | 11.4 | 12.1 |
+| careful, taps one round at a time | 26.2 | 26.5 | 25.1 |
+| hasty, holds Watch | 8.5 | 8.4 | 8.6 |
+
+**Checked here:**
+
+- `npm run check`, and both smokes on the build and on the demo file.
+- By eye:
+  - the title screen at 1280×720 and at phone size (863×360), before and after the fix;
+  - one mid-round frame each of coin, die, drum and slots, before and after the light;
+  - three consecutive rounds of coin, die and drum, mid-flight and at rest.
+
+  The first try at varying the coin's arc threw it out of the top of the frame while the camera leans
+  in. The arc is now capped at its old height.
+
+**What felt wrong, or is open:**
+
+1. The House's man still barely reads. He is meant to be mostly dark, but his eyes are the only thing
+   that shows. Next for B4.
+2. On a narrow window the chalk labels are pushed back inside the screen and can sit on the end of a
+   chalk line.
+3. Not checked here: real GPU speed (the extra light is one more point light on every lit material),
+   sound on speakers, and gamepads.
+
+## B4, part 2: the House's man, and six store shots (15 Dec 2026)
+
+**Play it:** `demos/house-edge.html` (rebuilt; both smokes pass on it from `file://`).
+
+**The House's man.** Until now his head sat above the top of the frame, so he showed only as a
+dark column. He now sits low and hunched across the table:
+
+- his face and the two glints of his eyes are at the top of the frame, above the device;
+- his gloved hands lie still on the far edge of the felt, one either side of the device (they never
+  move, so nothing is animated);
+- his coat stays darker than any device, so the devices stand out against him. A lighter coat was
+  tried first: it merged with the slot cabinet and made the machine look taller than it is.
+
+**Store screenshots.** `docs/platform.md` asks for at least five, 1920 × 1080 or larger, gameplay
+only, captured from reel mode on a real GPU. There are now six shot reels, each ending on its
+picture. To capture one on a machine with a GPU, take its last frame, for example:
+
+```
+npm run reel -w games/house-edge -- shot-coin --from 14 --to 14
+```
+
+| Reel | Last frame | The picture |
+|---|---|---|
+| `shot-coin` | 14 | a heavy coin in the air, skull up, the stack leaning to the crooked line |
+| `shot-wheel` | 12 | the ball on the rim of a magnet wheel, the man watching |
+| `shot-slots` | 80 | the back of a starved slot machine open on its bent pawl |
+| `shot-shells` | 80 | the mirror catching the claw palming the pea |
+| `shot-reveal` | 200 | RIGGED on a loaded die, the jar full, "Right. One mark struck off your debt." |
+| `shot-gutter` | 14 | the last of the candle under a coin in the air |
+
+The seeds were picked with the rules: each table is crooked, and the tool reads it where a tool is
+shown. Nothing is staged; the same seed plays the same game for anyone. `test/reels.test.ts` fails if
+a rules change moves any of them. A seventh, "stamping in the dark", was tried and dropped: at
+1920 × 1080 it is a black frame with two stamps.
+
+`reelRun` now accepts any `night<N>-table<T>[-looks<L>]` start, not only Night 1 table 2.
+
+**Chalk labels.** At the right edge of the screen a label used to be pushed back onto the end of its
+own chalk line. It now also steps one line-height up or down, away from the other label, and sits
+clear of the line (seen in the guttering-candle shot).
+
+**Time per case:** unchanged (11.6 s careful holding Watch, 26.2 s careful tapping, 8.5 s hasty).
+
+**Checked here:**
+
+- `npm run check`, and both smokes on the build and on the demo file.
+- All six shots previewed at 1920 × 1080 in software rendering and looked at.
+- The man looked at in coin, die, drum, wheel and slots frames, on desktop and phone.
+
+**Open:**
+
+1. On the right of a 1920-wide frame the chip stack leans outward (wide-angle perspective). It reads,
+   but the owner may want the slate nearer the middle for store shots.
+2. The shots need recapturing on a real GPU; these previews say nothing about speed or the final
+   look of the dither.

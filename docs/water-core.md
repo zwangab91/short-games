@@ -84,8 +84,8 @@ What these say:
 - **Shaping the water beats adding more of it.** Reflector plus funnel gives x2.3 to x2.4 at equal
   volume. With run-up growing like volume^0.63, matching that by volume alone would take about 3.7
   times as much water. This is what Big Wave's skill layer rests on.
-- **Splitting one splash into two timed halves does not help** in this open lake. Resonance from
-  several in-phase drops in a closed basin is still untested (see section 8).
+- **Splitting one splash into two timed halves does not help** in this open lake, and four drops
+  timed to a closed basin's sloshing do about half as well as the same four at once (section 8).
 - **Run-up depends on the time step at the 10% level.** The 3.2e5 m^3 baseline is 19.7 m with
   `dt` recomputed every step at CFL 0.45 (`water_ref.py`) and 17.3 m with a fixed, smaller step
   (`focus.py`, which also runs longer; that could only raise its number). So: **fix `dt` per
@@ -195,9 +195,13 @@ export class WaterSim {
 
 // water/src/render.ts: materials that draw from the state textures. Meshes are in metres: cell (i, j) at world (i * cell, height, j * cell), y up.
 export function createWaterSurface(sim: WaterSim, opts?: { color?: number; foam?: boolean;
-  shallowColor?: number; depthScale?: number; sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 } }): THREE.Mesh;   // (added options)
+  shallowColor?: number; depthScale?: number; normalScale?: number; sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 } }): THREE.Mesh;   // (added options)
 export function createTerrain(sim: WaterSim, opts?: { palette?: number[]; showHighWater?: boolean;
-  rock?: number; range?: [number, number]; wetDarkness?: number; sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 } }): THREE.Mesh;
+  rock?: number; range?: [number, number]; wetDarkness?: number; sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 };
+  marks?: TerrainMark[] }): THREE.Mesh;
+// (added in C2) contour lines drawn on the terrain at a bed height, up to 4, optionally only inside a region (cells):
+export interface TerrainMark { height: number; color: number; region?: Region }
+export function setTerrainMarks(terrain: THREE.Mesh, marks: TerrainMark[]): void;   // Big Wave's best-run line
 
 // (added) water/src/shapes.ts, shared by both solvers so that they touch exactly the same cells:
 export function cellsInShape(nx: number, ny: number, shape: BedShape): number[];  // cells whose centre is within radius; never empty inside the grid
@@ -282,10 +286,10 @@ software rendering (SwiftShader in a container, not a performance number); 256 x
   well under half the ideal speed (56 m against 140 m in the dam-break check). Run-up is therefore
   lower than nature's, consistently. Fine for a game; do not describe it as accurate.
 - **No breaking waves, no spray, no overturning.** The surface is a height per cell.
-- **Resonance is unproven.** Big Wave's idea of pumping a basin with several timed drops has not
-  been measured. Before building it, extend `focus.py`: a closed pond, N equal drops at the
-  basin's sloshing period, against N drops at once. If four timed drops do not beat four at once
-  by at least x1.5, cut the mechanic.
+- **Resonance does not pay (measured 15 December 2026).** Four drops timed to a closed basin's
+  sloshing period, at any spacing from 0.25 to 2 periods or on a crest, reach only 0.39 to 0.51 of
+  the run-up of the same four at once (`focus.py resonance`, `spikes/water-ref/FOCUS-REPORT.md`).
+  Big Wave cut the mechanic.
 - **Real speed is unknown.** Nothing here has run on a GPU. Three passes over a 512 x 512 texture
   should be trivial for any GPU from the last decade, but that is an expectation, not a
   measurement; the owner's hardware check settles it. Aim for 512 x 512 with up to 4 steps per

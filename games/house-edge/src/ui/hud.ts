@@ -3,6 +3,7 @@
    black. All readable text is DOM so it stays sharp at the low render resolution and on phones. */
 import type { Translate } from '@short/kit';
 import { DEVICES, NIGHTS, RESTART_FINGERS, WATCH_COST, chalkLines, explain, gaffOf, legal, liveLine, marks, p, type Verdict } from '../rules';
+import { NIGHTS_AFTER_DEMO } from '../game/demo';
 import { TIMING, canContinue, caseOpen, type Controller } from '../game/controller';
 import type { ScreenPoint } from '../view/room';
 import { chargeSheet, explanation, fmtRate, num, placard, tipSlip, toolCard, toolReading } from './text';
@@ -15,11 +16,17 @@ export interface HudHandlers {
   stampUp(v: Verdict): void;
   tool(): void;
   next(): void;
+  /** Demo cut: open the store page. */
+  wishlist(): void;
+  /** Start a new run (the demo's last card). */
+  again(): void;
 }
 
 export interface HudExtras {
   device: InputDevice;
   liveOdds: boolean;
+  /** The demo cut has reached its end: show the wishlist card instead of the next night. */
+  demoOver?: boolean;
   labels: { honest: ScreenPoint; crooked: ScreenPoint; stack: ScreenPoint; device: ScreenPoint; candle: ScreenPoint };
 }
 
@@ -114,7 +121,11 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
   const cardBody = el('div', 'card-body', card);
   const cardSub = el('div', 'card-sub', card);
   const cardBtn = el('button', 'card-btn', card);
-  cardBtn.addEventListener('click', () => h.next());
+  cardBtn.addEventListener('click', () => (demoEnd ? h.wishlist() : h.next()));
+  const cardBtn2 = el('button', 'card-btn ghost', card);
+  cardBtn2.addEventListener('click', () => h.again());
+  show(cardBtn2, false);
+  let demoEnd = false;
   card.addEventListener('click', (e) => {
     if (e.target === card) h.next();
   });
@@ -137,6 +148,8 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
   // ---- title (the pause menu is the kit's, mounted in main.ts)
   const title = el('div', 'overlay title', root);
   show(title, false);
+  // while the title is up, nothing of the table shows through it
+  let titleOn = false;
 
   let jarKey = '';
   let jarData: Uint8Array | null = null;
@@ -159,7 +172,7 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
     cls(papers, 'dim', s.wick === 0 && s.phase === 'case');
 
     // status
-    show(status, s.phase !== 'done');
+    show(status, !titleOn && s.phase !== 'done');
     setText(nightEl, t('hud.night', { night: s.night, case: s.caseIndex + 1, cases: night.cases.length }));
     setText(wickEl, t('hud.wick', { wick: num(s.wick) }));
     setText(fingersEl, t('hud.fingers', { n: s.fingers }));
@@ -168,14 +181,30 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
 
     // tally labels follow the chalk lines on screen
     const lines = chalkLines(cur.device, cur.gaff, c.shown.looks);
-    const placeLabel = (e: HTMLElement, pt: ScreenPoint, txt: string, on: boolean) => {
+    /** `away`: when the label has to be pushed back from the right edge it would sit on its own chalk
+        line's end, so it also steps a line's height this way (-1 up, +1 down), away from the other label. */
+    const placeLabel = (e: HTMLElement, pt: ScreenPoint, txt: string, on: boolean, away = 0) => {
       show(e, on && pt.visible);
       setText(e, txt);
-      e.style.transform = `translate(${Math.round(pt.x)}px, ${Math.round(pt.y)}px)`;
+      // keep the whole label on screen when the camera leans in (it would run off the right edge)
+      const maxX = root.clientWidth - e.offsetWidth - 6;
+      const px = Math.max(6, Math.min(pt.x, maxX));
+      const py = pt.y + (pt.x > maxX ? away * 1.1 * (e.offsetHeight || 14) : 0);
+      e.style.transform = `translate(${Math.round(px)}px, ${Math.round(py)}px)`;
     };
     const tallyOn = inTable && c.shown.looks > 0;
-    placeLabel(honestLbl, x.labels.honest, `${t('chalk.honest')} ${lines.honest.toFixed(1)}`, tallyOn);
-    placeLabel(crookedLbl, x.labels.crooked, `${t('chalk.crooked')} ${lines.crooked.toFixed(1)}`, tallyOn);
+    // when the two lines sit close together (the first few looks) their labels would overlap: spread them
+    const gap = 1.25 * (honestLbl.offsetHeight || 14);
+    let hy = x.labels.honest.y;
+    let cy = x.labels.crooked.y;
+    const crookedAbove = cy < hy || (cy === hy && lines.crooked >= lines.honest);
+    if (Math.abs(hy - cy) < gap) {
+      const mid = (hy + cy) / 2;
+      cy = mid + (crookedAbove ? -gap / 2 : gap / 2);
+      hy = mid + (crookedAbove ? gap / 2 : -gap / 2);
+    }
+    placeLabel(honestLbl, { ...x.labels.honest, y: hy }, `${t('chalk.honest')} ${lines.honest.toFixed(1)}`, tallyOn, crookedAbove ? 1 : -1);
+    placeLabel(crookedLbl, { ...x.labels.crooked, y: cy }, `${t('chalk.crooked')} ${lines.crooked.toFixed(1)}`, tallyOn, crookedAbove ? -1 : 1);
     placeLabel(countLbl, x.labels.stack, t('tally.count', { looks: num(c.shown.looks), hits: num(c.shown.hits), noun: t(`device.${cur.device}.hits`) }), inTable);
 
     // live odds (accessibility option, off by default)
@@ -231,7 +260,7 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
     show(wickOut, wickOutAt >= 0 && c.steps - wickOutAt < 150);
 
     // night cards
-    const cardOn = s.phase === 'nightIntro' || s.phase === 'nightRestart' || s.phase === 'nightCleared' || s.phase === 'done';
+    const cardOn = !titleOn && (s.phase === 'nightIntro' || s.phase === 'nightRestart' || s.phase === 'nightCleared' || s.phase === 'done');
     show(card, cardOn);
     if (cardOn) {
       if (s.phase === 'nightIntro') {
@@ -246,6 +275,13 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
         setText(cardBody, t('night.restart.body', { n: s.night }));
         setText(cardSub, '');
         setText(cardBtn, t('night.begin'));
+      } else if (x.demoOver) {
+        setText(cardKicker, t('demo.end.kicker'));
+        setText(cardTitle, t('demo.end.title'));
+        setText(cardBody, t('demo.end.body', { n: NIGHTS_AFTER_DEMO }));
+        setText(cardSub, t('night.cleared.body', { n: s.night, wick: num(s.wick) }));
+        setText(cardBtn, t('demo.end.wishlist'));
+        setText(cardBtn2, t('demo.end.again'));
       } else if (s.phase === 'nightCleared') {
         setText(cardKicker, t('night.label', { n: s.night }));
         setText(cardTitle, t('night.cleared.title'));
@@ -253,13 +289,17 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
         setText(cardSub, '');
         setText(cardBtn, t('night.cleared.next'));
       } else {
-        setText(cardKicker, '');
-        setText(cardTitle, t('done.title'));
-        setText(cardBody, t('done.body', { cases: s.log.length, right: marks(s), fingers: s.fingers }));
-        setText(cardSub, '');
+        // two endings: the House never had to sew you back together, or it did
+        const ending = s.restarts === 0 ? 'clean' : 'sewn';
+        setText(cardKicker, t('done.kicker'));
+        setText(cardTitle, t(`done.${ending}.title`));
+        setText(cardBody, t(`done.${ending}.body`));
+        setText(cardSub, t('done.ledger', { cases: s.log.length, right: marks(s), fingers: s.fingers, restarts: s.restarts }));
         setText(cardBtn, t('done.again'));
       }
-      cardBtn.disabled = s.phase !== 'done' && !canContinue(c);
+      demoEnd = !!x.demoOver;
+      show(cardBtn2, demoEnd);
+      cardBtn.disabled = s.phase !== 'done' && !demoEnd && !canContinue(c);
     }
 
     // reveal
@@ -318,12 +358,16 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
       b.addEventListener('click', o.onBegin);
     }
     el('div', 'card-sub', title, t('title.controls'));
+    titleOn = true;
     show(title, true);
   }
 
   return {
     update,
     showTitle,
-    hideTitle: () => show(title, false),
+    hideTitle: () => {
+      titleOn = false;
+      show(title, false);
+    },
   };
 }

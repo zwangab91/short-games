@@ -11,6 +11,13 @@ import type { DeviceId } from '../rules';
  * 0.4 m deep and 0.45 m tall (the camera frames that box; see DEVICE_FRAME below).
  *
  * The devices run themselves (brass arms, cups, cranks): no hands.
+ *
+ * Call order, every frame: the room calls tool() first, then round() or rest().
+ *   - round() hides any tool prop and puts back whatever the tool moved (a turned machine, an open
+ *     hatch, a subject hidden while the tool shows its own copy);
+ *   - rest() leaves the tool as tool() set it;
+ *   - tool(null, false) restores everything.
+ * The room shows a finished tool (t = 1) only until the next round starts.
  */
 export interface DeviceModel {
   readonly id: DeviceId;
@@ -23,7 +30,12 @@ export interface DeviceModel {
    * `cosmetic` and `hit` are from the rules (see cosmeticFor in src/rules/run.ts for each device's
    * meaning); the pose must agree with them exactly.
    */
-  round(t: number, cosmetic: number, hit: boolean): void;
+  /**
+   * `variant` is the round's index at this table. It may change how the device moves on the way
+   * (arc, spin, turns) but never the face shown or where the device comes to rest, so rest() needs
+   * no variant and a round's last frame matches rest() exactly.
+   */
+  round(t: number, cosmetic: number, hit: boolean, variant?: number): void;
   /** Resting pose between rounds, showing the last outcome, or a neutral pose when `last` is null. */
   rest(last: null | { cosmetic: number; hit: boolean }): void;
   /**

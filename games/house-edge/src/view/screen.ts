@@ -1,17 +1,19 @@
-/* STAND-IN for kit/src/render.ts `createLowRes` (docs/tech.md section 5), which Session A has not
-   landed yet. Draws the scene at a fixed internal height into a render target, then copies it to
-   the canvas at that same size with an ordered dither and a vignette; CSS scales the canvas up
-   unfiltered (image-rendering: pixelated). Delete when the kit version lands; the dither and
-   vignette may then move into a game-side pass. */
+/* The screen: the kit's createLowRes draws at a fixed internal height (lowered by the Resolution
+   setting, never more lines than the window has) and lets the browser upscale it unfiltered. House
+   Edge's own post pass, through the kit's `post` hook: an ordered dither (31 levels a channel) and a
+   vignette, so candlelight bands into visible steps (spec section 7). */
 import * as THREE from 'three';
+import { createLowRes } from '@short/kit';
 
-export interface LowRes {
+export interface Screen {
+  /** The canvas's CSS size; call on every resize. */
   setSize(width: number, height: number): void;
-  /** Largest internal height in pixels (the render-scale setting lowers it). Call setSize after. */
-  maxHeight: number;
+  /** The Resolution setting (1, 0.75, 0.5). */
+  setRenderScale(s: number): void;
   render(scene: THREE.Scene, camera: THREE.Camera): void;
   /** Internal size in pixels. */
-  readonly size: { width: number; height: number };
+  readonly width: number;
+  readonly height: number;
   /** 0 (none) .. 1: darkening toward the corners. */
   vignette: number;
 }
@@ -40,8 +42,8 @@ void main() {
 }
 `;
 
-export function createLowRes(renderer: THREE.WebGLRenderer, internalHeight: number): LowRes {
-  const target = new THREE.WebGLRenderTarget(16, 16, {
+export function createScreen(renderer: THREE.WebGLRenderer, internalHeight: number): Screen {
+  const target = new THREE.WebGLRenderTarget(1, 1, {
     minFilter: THREE.NearestFilter,
     magFilter: THREE.NearestFilter,
     depthBuffer: true,
@@ -59,31 +61,22 @@ export function createLowRes(renderer: THREE.WebGLRenderer, internalHeight: numb
   const post = new THREE.Scene();
   post.add(quad);
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const size = { width: 16, height: 16 };
-  const api: LowRes = {
-    size,
-    maxHeight: internalHeight,
+  const low = createLowRes(renderer, internalHeight, { post: { target, draw: () => renderer.render(post, cam) } });
+  return {
+    setSize: (w, h) => low.setSize(w, h),
+    setRenderScale: (sc) => low.setRenderScale(sc),
+    render: (scene, camera) => low.render(scene, camera),
+    get width() {
+      return low.width;
+    },
+    get height() {
+      return low.height;
+    },
     get vignette() {
       return mat.uniforms.vignette!.value as number;
     },
     set vignette(v: number) {
       mat.uniforms.vignette!.value = v;
     },
-    setSize(width, height) {
-      const h = Math.max(1, Math.min(api.maxHeight, Math.round(height)));
-      const w = Math.max(1, Math.round((h * width) / Math.max(1, height)));
-      size.width = w;
-      size.height = h;
-      renderer.setPixelRatio(1);
-      renderer.setSize(w, h, false);
-      target.setSize(w, h);
-    },
-    render(scene, camera) {
-      renderer.setRenderTarget(target);
-      renderer.render(scene, camera);
-      renderer.setRenderTarget(null);
-      renderer.render(post, cam);
-    },
   };
-  return api;
 }
