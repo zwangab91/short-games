@@ -86,7 +86,8 @@ export function startSteam(opts: SteamOptions): Steam {
     sdk = opts.load();
     if (opts.debug) sdk.setDebug?.(true);
     sdk.setSdkPath(opts.sdkDir);
-    if (opts.release && sdk.restartAppIfNecessary(opts.appId)) {
+    // Never for 480, Valve's test app: Steam would start Spacewar instead of this game.
+    if (opts.release && opts.appId !== 480 && sdk.restartAppIfNecessary(opts.appId)) {
       return { ...offlineSteam('relaunching through Steam'), relaunching: true };
     }
     if (!sdk.init({ appId: opts.appId })) {

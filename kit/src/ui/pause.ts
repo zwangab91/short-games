@@ -234,6 +234,17 @@ export function mountPauseMenu(opts: PauseMenuOptions): PauseMenu {
 
   // ---- keyboard: Escape toggles; while open, the game never sees a key (no ghost presses after resume)
   const onKey = (ev: KeyboardEvent) => {
+    // Desktop build: F11 and Alt+Enter toggle fullscreen, as players expect on PC (a browser keeps its own F11).
+    if (!inBrowser && ev.type === 'keydown' && (ev.code === 'F11' || (ev.code === 'Enter' && ev.altKey))) {
+      if (!ev.repeat) {
+        const on = !settings.get().fullscreen;
+        settings.set({ fullscreen: on });
+        void platform.setFullscreen(on);
+      }
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      return;
+    }
     if (ev.code === 'Escape' && ev.type === 'keydown') {
       if (ev.repeat) return;
       if (isOpen) menu.close();

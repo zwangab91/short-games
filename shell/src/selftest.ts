@@ -88,6 +88,23 @@ export async function runSelfTest(o: { win: BrowserWindow; dir: string; kv: File
     const outside = await js<string>('fetch("app://game/../../package.json").then((r) => String(r.status), () => "blocked")');
     check(outside !== '200', `files outside the game folder cannot be read (${outside})`);
 
+    // Achievements: through the bridge, resolved without Steam (nothing to send to), never thrown.
+    const unlock = await js<string>('window.shortShell.unlock("ACH_WIN_ONE_GAME").then(() => "resolved", (e) => "threw " + e)');
+    check(unlock === 'resolved', `an achievement call goes through the bridge without error (${unlock})`);
+    const bad = await js<string>('window.shortShell.unlock("bad name!").then(() => "accepted", () => "refused")');
+    check(bad === 'refused', `a malformed achievement name is refused by the main process (${bad})`);
+
+    // F11 toggles fullscreen in the desktop build, through the kit's setting.
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F11' });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'F11' });
+    await sleep(500);
+    const f11 = [win.isFullScreen(), await js<boolean>('window.__test.settings().fullscreen')];
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F11' });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'F11' });
+    await sleep(500);
+    const f11off = [win.isFullScreen(), await js<boolean>('window.__test.settings().fullscreen')];
+    check(f11[0] === true && f11[1] === true && f11off[0] === false && f11off[1] === false, `F11 toggles fullscreen and the setting follows (on ${f11}, off ${f11off})`);
+
     // Fullscreen through the bridge (a window manager is needed for it to take effect).
     await js('window.shortShell.setFullscreen(true)');
     await sleep(500);

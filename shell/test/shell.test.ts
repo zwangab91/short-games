@@ -103,10 +103,13 @@ describe('steam', () => {
     expect(startSteam({ ...base, load: () => fakeSdk({ init: false }).sdk }).reason).toContain('SHORT_STEAM_DEBUG');
   });
 
-  it('relaunches through Steam only in release builds', () => {
+  it('relaunches through Steam only in release builds, and never for the test app 480', () => {
     const f = fakeSdk({ restart: true });
-    expect(startSteam({ ...base, release: true, load: () => f.sdk }).relaunching).toBe(true);
-    expect(f.calls).toEqual(['sdk sdk', 'restart? 480']);
+    expect(startSteam({ ...base, appId: 2_000_001, release: true, load: () => f.sdk }).relaunching).toBe(true);
+    expect(f.calls).toEqual(['sdk sdk', 'restart? 2000001']);
+    const spacewar = fakeSdk({ restart: true });
+    expect(startSteam({ ...base, release: true, load: () => spacewar.sdk }).running).toBe(true);
+    expect(spacewar.calls).not.toContain('restart? 480');
     const g = fakeSdk({ restart: true });
     expect(startSteam({ ...base, release: false, load: () => g.sdk }).running).toBe(true);
     expect(g.calls).not.toContain('restart? 480');
