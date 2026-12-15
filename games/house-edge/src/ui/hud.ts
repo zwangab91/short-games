@@ -1,0 +1,355 @@
+/* The DOM over the canvas: papers (placard, charge sheet, tip slip), the candle and hand counts,
+   the tool card, the two stamps, the chalk-line labels, night cards, the reveal and the cut to
+   black. All readable text is DOM so it stays sharp at the low render resolution and on phones. */
+import type { Translate } from '@short/kit';
+import { DEVICES, NIGHTS, RESTART_FINGERS, WATCH_COST, chalkLines, explain, gaffOf, legal, liveLine, marks, p, type Verdict } from '../rules';
+import { TIMING, canContinue, caseOpen, type Controller } from '../game/controller';
+import type { ScreenPoint } from '../view/room';
+import { chargeSheet, explanation, fmtRate, num, placard, tipSlip, toolCard, toolReading } from './text';
+import { drawJar } from './jar';
+
+export type InputDevice = 'keyboard' | 'mouse' | 'gamepad' | 'touch';
+
+export interface HudHandlers {
+  stampDown(v: Verdict): void;
+  stampUp(v: Verdict): void;
+  tool(): void;
+  next(): void;
+  pause(): void;
+}
+
+export interface HudExtras {
+  device: InputDevice;
+  liveOdds: boolean;
+  labels: { honest: ScreenPoint; crooked: ScreenPoint; stack: ScreenPoint; device: ScreenPoint; candle: ScreenPoint };
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+}
+
+/** Sets text only when it changed, so the DOM is not rewritten every frame. */
+function setText(e: HTMLElement, s: string): void {
+  if (e.textContent !== s) e.textContent = s;
+}
+function show(e: HTMLElement, on: boolean): void {
+  const v = on ? '' : 'none';
+  if (e.style.display !== v) e.style.display = v;
+}
+function cls(e: HTMLElement, name: string, on: boolean): void {
+  if (e.classList.contains(name) !== on) e.classList.toggle(name, on);
+}
+
+export interface Hud {
+  update(c: Controller, x: HudExtras): void;
+  showTitle(opts: { canContinue: boolean; night: number; onBegin(): void; onContinue(): void }): void;
+  hideTitle(): void;
+  showPause(opts: { liveOdds: boolean; onResume(): void; onLive(): void; onNew(): void; onFullscreen(): void }): void;
+  hidePause(): void;
+}
+
+export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud {
+  // ---- papers
+  const papers = el('div', 'papers', root);
+  const placardEl = el('div', 'paper placard', papers);
+  const chargeEl = el('div', 'paper charge', papers);
+  const tipEl = el('div', 'paper tip', papers);
+
+  // ---- status
+  const status = el('div', 'status', root);
+  const nightEl = el('div', 'st-night', status);
+  const wickEl = el('div', 'st-wick', status);
+  const fingersEl = el('div', 'st-fingers', status);
+  const marksEl = el('div', 'st-marks', status);
+  const pauseBtn = el('button', 'pausebtn', root, '❚❚');
+  pauseBtn.setAttribute('aria-label', t('hud.pause'));
+  pauseBtn.addEventListener('click', () => h.pause());
+
+  // ---- tally labels
+  const honestLbl = el('div', 'chalk-label honest', root);
+  const crookedLbl = el('div', 'chalk-label crooked', root);
+  const countLbl = el('div', 'tally-count', root);
+  const liveEl = el('div', 'live', root);
+  const toolRead = el('div', 'toolread', root);
+
+  // ---- prompt, tool, stamps
+  const prompt = el('div', 'prompt', root);
+  const toolBtn = el('button', 'toolcard', root);
+  const toolName = el('div', 'tc-name', toolBtn);
+  const toolCost = el('div', 'tc-cost', toolBtn);
+  const toolBody = el('div', 'tc-body', toolBtn);
+  toolBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    h.tool();
+  });
+  const stamps = el('div', 'stamps', root);
+  const stampBtn: Record<Verdict, HTMLButtonElement> = {
+    fair: el('button', 'stamp fair', stamps),
+    rigged: el('button', 'stamp rigged', stamps),
+  };
+  for (const v of ['fair', 'rigged'] as Verdict[]) {
+    const b = stampBtn[v];
+    el('span', 'stamp-face', b, t(`stamp.${v}`));
+    el('i', 'stamp-ring', b);
+    let held = false;
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      b.setPointerCapture?.(e.pointerId);
+      held = true;
+      h.stampDown(v);
+    });
+    const up = () => {
+      if (!held) return;
+      held = false;
+      h.stampUp(v);
+    };
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointercancel', up);
+    b.addEventListener('lostpointercapture', up);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  // ---- night cards
+  const card = el('div', 'overlay card', root);
+  const cardKicker = el('div', 'card-kicker', card);
+  const cardTitle = el('div', 'card-title', card);
+  const cardBody = el('div', 'card-body', card);
+  const cardSub = el('div', 'card-sub', card);
+  const cardBtn = el('button', 'card-btn', card);
+  cardBtn.addEventListener('click', () => h.next());
+  card.addEventListener('click', (e) => {
+    if (e.target === card) h.next();
+  });
+
+  // ---- reveal
+  const reveal = el('div', 'overlay reveal', root);
+  const rvTruth = el('div', 'rv-truth', reveal);
+  const rvJar = el('canvas', 'rv-jar', reveal);
+  const rvCount = el('div', 'rv-count', reveal);
+  const rvVerdict = el('div', 'rv-verdict', reveal);
+  const rvExplain = el('div', 'rv-explain', reveal);
+  const rvBtn = el('button', 'rv-btn', reveal);
+  rvBtn.addEventListener('click', () => h.next());
+
+  // ---- cut to black, and the dark
+  const black = el('div', 'black', root);
+  el('div', 'black-line', black, t('cut.finger'));
+  const wickOut = el('div', 'wickout', root, t('wick.out'));
+
+  // ---- title and pause
+  const title = el('div', 'overlay title', root);
+  const pause = el('div', 'overlay pause', root);
+  show(title, false);
+  show(pause, false);
+
+  let jarKey = '';
+  let jarData: Uint8Array | null = null;
+  let jarFor = '';
+  let wickOutAt = -1;
+
+  function update(c: Controller, x: HudExtras): void {
+    const s = c.run;
+    const cur = s.current;
+    const night = NIGHTS[s.night - 1]!;
+    const inTable = s.phase === 'case' || s.phase === 'reveal';
+    const dev = DEVICES[cur.device];
+
+    // papers
+    show(papers, inTable);
+    setText(placardEl, placard(t, cur.device));
+    setText(chargeEl, chargeSheet(t, cur.device, cur.gaff));
+    setText(tipEl, tipSlip(t, cur.prior, cur.tip));
+    cls(tipEl, 'none', !cur.tip);
+    cls(papers, 'dim', s.wick === 0 && s.phase === 'case');
+
+    // status
+    show(status, s.phase !== 'done');
+    setText(nightEl, t('hud.night', { night: s.night, case: s.caseIndex + 1, cases: night.cases.length }));
+    setText(wickEl, t('hud.wick', { wick: num(s.wick) }));
+    setText(fingersEl, t('hud.fingers', { n: s.fingers }));
+    setText(marksEl, t('hud.marks', { n: marks(s) }));
+    cls(wickEl, 'low', s.wick / night.budget < 0.15);
+
+    // tally labels follow the chalk lines on screen
+    const lines = chalkLines(cur.device, cur.gaff, c.shown.looks);
+    const placeLabel = (e: HTMLElement, pt: ScreenPoint, txt: string, on: boolean) => {
+      show(e, on && pt.visible);
+      setText(e, txt);
+      e.style.transform = `translate(${Math.round(pt.x)}px, ${Math.round(pt.y)}px)`;
+    };
+    const tallyOn = inTable && c.shown.looks > 0;
+    placeLabel(honestLbl, x.labels.honest, `${t('chalk.honest')} ${lines.honest.toFixed(1)}`, tallyOn);
+    placeLabel(crookedLbl, x.labels.crooked, `${t('chalk.crooked')} ${lines.crooked.toFixed(1)}`, tallyOn);
+    placeLabel(countLbl, x.labels.stack, t('tally.count', { looks: num(c.shown.looks), hits: num(c.shown.hits), noun: t(`device.${cur.device}.hits`) }), inTable);
+
+    // live odds (accessibility option, off by default)
+    const live = x.liveOdds && s.phase === 'case' ? liveLine(cur.device, cur.gaff, c.shown.looks, c.shown.hits) : null;
+    show(liveEl, !!live);
+    if (live) setText(liveEl, explanation(t, live));
+
+    // tool card
+    const open = caseOpen(c);
+    const can = legal(s);
+    show(toolBtn, s.phase === 'case');
+    if (cur.toolAllowed) {
+      const tc = toolCard(t, cur.device, cur.gaff);
+      setText(toolName, `${tc.name} · ${t('tool.key')}`);
+      setText(toolCost, cur.tool ? t('tool.used') : tc.cost);
+      setText(toolBody, tc.body);
+    } else {
+      setText(toolName, '');
+      setText(toolCost, '');
+      setText(toolBody, t('tool.absent'));
+    }
+    toolBtn.disabled = !can.tool || c.round !== null;
+    cls(toolBtn, 'used', !!cur.tool);
+    const showRead = !!cur.tool && (c.tool === null || c.tool.t >= 0.6) && inTable;
+    show(toolRead, showRead);
+    if (cur.tool) setText(toolRead, toolReading(t, cur.device, cur.tool.positive));
+    cls(toolRead, 'positive', !!cur.tool?.positive);
+
+    // stamps
+    show(stamps, s.phase === 'case');
+    for (const v of ['fair', 'rigged'] as Verdict[]) {
+      const b = stampBtn[v];
+      cls(b, 'chosen', c.chosen === v);
+      b.disabled = !open;
+      const charge = c.chosen === v ? Math.min(1, c.charge / TIMING.stampHold) : 0;
+      b.style.setProperty('--charge', charge.toFixed(3));
+    }
+
+    // prompt
+    let pr = '';
+    if (s.phase === 'case' && open) {
+      if (s.wick < WATCH_COST) pr = t('prompt.dark');
+      else if (c.shown.looks < 3 && !c.chosen) pr = t(`prompt.watch.${x.device}`, { cost: WATCH_COST });
+      else pr = t(`prompt.stamp.${x.device}`);
+    }
+    show(prompt, pr !== '');
+    setText(prompt, pr);
+
+    // the candle dies
+    if (s.wick === 0 && s.phase === 'case') {
+      if (wickOutAt < 0) wickOutAt = c.steps;
+    } else wickOutAt = -1;
+    show(wickOut, wickOutAt >= 0 && c.steps - wickOutAt < 150);
+
+    // night cards
+    const cardOn = s.phase === 'nightIntro' || s.phase === 'nightRestart' || s.phase === 'nightCleared' || s.phase === 'done';
+    show(card, cardOn);
+    if (cardOn) {
+      if (s.phase === 'nightIntro') {
+        setText(cardKicker, t('night.label', { n: s.night }));
+        setText(cardTitle, t(`night.${night.id}.title`));
+        setText(cardBody, t(`night.${night.id}.teaches`));
+        setText(cardSub, t('night.tables', { cases: night.cases.length, wick: num(night.budget) }));
+        setText(cardBtn, t('night.begin'));
+      } else if (s.phase === 'nightRestart') {
+        setText(cardKicker, t('night.label', { n: s.night }));
+        setText(cardTitle, t('night.restart.title', { n: RESTART_FINGERS }));
+        setText(cardBody, t('night.restart.body', { n: s.night }));
+        setText(cardSub, '');
+        setText(cardBtn, t('night.begin'));
+      } else if (s.phase === 'nightCleared') {
+        setText(cardKicker, t('night.label', { n: s.night }));
+        setText(cardTitle, t('night.cleared.title'));
+        setText(cardBody, t('night.cleared.body', { n: s.night, wick: num(s.wick) }));
+        setText(cardSub, '');
+        setText(cardBtn, t('night.cleared.next'));
+      } else {
+        setText(cardKicker, '');
+        setText(cardTitle, t('done.title'));
+        setText(cardBody, t('done.body', { cases: s.log.length, right: marks(s), fingers: s.fingers }));
+        setText(cardSub, '');
+        setText(cardBtn, t('done.again'));
+      }
+      cardBtn.disabled = s.phase !== 'done' && !canContinue(c);
+    }
+
+    // reveal
+    const rv = c.reveal;
+    show(reveal, s.phase === 'reveal' && !!rv);
+    if (s.phase === 'reveal' && rv) {
+      const g = gaffOf(cur.device, cur.gaff);
+      setText(rvTruth, rv.step >= TIMING.revealTruth ? (rv.rigged ? t('reveal.rigged', { gaff: t(`gaff.${cur.device}.${cur.gaff}.name`) }) : t('reveal.fair')) : '');
+      cls(rvTruth, 'rigged', rv.rigged);
+      const key = `${s.seed}/${s.night}/${s.attempt}/${s.caseIndex}`;
+      if (jarFor !== key) {
+        jarFor = key;
+        jarData = null;
+      }
+      const jarT = Math.max(0, Math.min(1, (rv.step - TIMING.revealJarStart) / (TIMING.revealJarEnd - TIMING.revealJarStart)));
+      const jk = `${key}/${jarT.toFixed(3)}/${rvJar.clientWidth}`;
+      if (jk !== jarKey) {
+        jarKey = jk;
+        jarData = drawJar(rvJar, s, jarData, jarT, {
+          posted: p(dev.posted),
+          gaff: p(g.rate),
+          postedLabel: t('reveal.posted', { rate: fmtRate(t, dev.posted, cur.device) }),
+          gaffLabel: t('reveal.gaffLine', { gaff: t(`gaff.${cur.device}.${cur.gaff}.table`), rate: fmtRate(t, g.rate, cur.device) }),
+        });
+      }
+      const n = jarT > 0 ? Math.round(Math.pow(10, 4 * jarT)) : 0;
+      let k = 0;
+      if (jarData) for (let i = 0; i < n; i++) k += jarData[i] as number;
+      setText(rvCount, n > 0 ? t('reveal.jar', { n: num(n), k: num(k), noun: t(`device.${cur.device}.hits`) }) : '');
+      const verdictOn = rv.step >= TIMING.revealVerdict;
+      setText(rvVerdict, verdictOn ? t(rv.correct ? 'reveal.right' : 'reveal.wrong') : '');
+      cls(rvVerdict, 'wrong', !rv.correct);
+      setText(rvExplain, verdictOn ? explanation(t, explain(cur.device, cur.gaff, rv.rigged, rv.verdict, cur.looks, cur.hits)) : '');
+      const done = rv.step >= rv.length;
+      const canSkip = rv.skippable && rv.step >= TIMING.revealSkipAfter;
+      setText(rvBtn, done ? t('reveal.continue') : t('reveal.skip'));
+      rvBtn.disabled = !(done || canSkip);
+      show(rvBtn, done || rv.skippable);
+      const cut = !rv.correct && rv.step >= TIMING.revealEnd && rv.step < TIMING.revealEnd + TIMING.fingerCut;
+      show(black, cut);
+    } else show(black, false);
+    cls(root, 'dark', s.wick === 0 && s.phase === 'case');
+  }
+
+  function showTitle(o: { canContinue: boolean; night: number; onBegin(): void; onContinue(): void }): void {
+    title.replaceChildren();
+    el('div', 'card-title big', title, t('title.name'));
+    el('div', 'card-body', title, t('title.tagline'));
+    if (o.canContinue) {
+      const b = el('button', 'card-btn', title, t('title.continue', { night: o.night }));
+      b.addEventListener('click', o.onContinue);
+      const n = el('button', 'card-btn ghost', title, t('title.newRun'));
+      n.addEventListener('click', o.onBegin);
+    } else {
+      const b = el('button', 'card-btn', title, t('title.begin'));
+      b.addEventListener('click', o.onBegin);
+    }
+    el('div', 'card-sub', title, t('title.controls'));
+    show(title, true);
+  }
+
+  function showPause(o: { liveOdds: boolean; onResume(): void; onLive(): void; onNew(): void; onFullscreen(): void }): void {
+    pause.replaceChildren();
+    el('div', 'card-title', pause, t('pause.title'));
+    const r = el('button', 'card-btn', pause, t('pause.resume'));
+    r.addEventListener('click', o.onResume);
+    const l = el('button', 'card-btn ghost', pause, t(o.liveOdds ? 'pause.liveOn' : 'pause.liveOff'));
+    l.addEventListener('click', o.onLive);
+    el('div', 'card-sub', pause, t('pause.liveNote'));
+    const f = el('button', 'card-btn ghost', pause, t('pause.fullscreen'));
+    f.addEventListener('click', o.onFullscreen);
+    const n = el('button', 'card-btn ghost', pause, t('pause.newRun'));
+    n.addEventListener('click', o.onNew);
+    show(pause, true);
+    r.focus();
+  }
+
+  return {
+    update,
+    showTitle,
+    hideTitle: () => show(title, false),
+    showPause,
+    hidePause: () => show(pause, false),
+  };
+}

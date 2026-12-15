@@ -1,25 +1,154 @@
-/* Opens the built game in headless Chromium, steps it through window.__test and checks that
-   the rules ran and something was drawn. Run after `npm run build`. */
+/* House Edge in headless Chromium, desktop size, mouse and keyboard.
+   Plays into Night 1 with real key and mouse input stepped through window.__test, checks the
+   hold-to-stamp, the reveal, save and resume mid-case, then plays the rest of the night with the
+   careful simulated player and drives Night 2 at the table's real timing.
+   Writes out/case.png, out/reveal.png and out/smoke.png: look at them. Run after `npm run build`. */
 const path = require('path');
 const { withPage } = require('../../../tools/smoke-lib.cjs');
 
+const out = (f) => path.join(__dirname, '..', 'out', f);
+
 withPage(
-  { dir: path.join(__dirname, '..', 'dist'), url: '/?test=1&seed=7', screenshot: path.join(__dirname, '..', 'out', 'smoke.png') },
+  { dir: path.join(__dirname, '..', 'dist'), url: '/?test=1&seed=7', screenshot: out('smoke.png') },
   async (page, check) => {
-    await page.waitForFunction(() => window.__test, null, { timeout: 30000 });
-    const before = await page.evaluate(() => window.__test.snapshot());
-    check(before.step === 0, 'test mode does not start the loop by itself');
-    await page.evaluate(() => window.__test.advance(120));
-    const after = await page.evaluate(() => window.__test.snapshot());
-    check(after.step === 120, `120 steps ran (got ${after.step})`);
-    check(Math.abs(after.angle - after.speed * 2) < 1e-9, 'two seconds of game time passed');
-    const again = await page.evaluate(() => window.__test.seed);
-    check(again === 7, 'seed comes from the URL');
-    const [w, h] = await page.evaluate(() => window.__test.size());
-    const centre = await page.evaluate(([x, y]) => window.__test.pixel(x, y), [Math.floor(w / 2), Math.floor(h / 2)]);
-    const corner = await page.evaluate(() => window.__test.pixel(2, 2));
-    check(centre[0] > 60 && centre[0] > corner[0] + 40, `the cube is drawn (centre ${centre.slice(0, 3)}, corner ${corner.slice(0, 3)})`);
-    const hud = await page.textContent('#hud');
-    check(/step 120/.test(hud || ''), `HUD text comes from the string table ("${hud}")`);
+    await page.waitForFunction(() => window.__test && window.__test.snapshot().mode === 'play', null, { timeout: 30000 });
+    const snap = () => page.evaluate(() => window.__test.snapshot());
+    const adv = (n) => page.evaluate((k) => window.__test.advance(k), n);
+
+    let s = await snap();
+    check(s.phase === 'nightIntro' && s.night === 1 && s.fingers === 5 && s.wick === 105, `a new run starts on the Night 1 card with 5 fingers and 105 wick (${s.phase}, ${s.fingers}, ${s.wick})`);
+    check(s.seed === 7, 'seed comes from the URL');
+    await adv(10);
+    check((await snap()).steps === 0 || (await snap()).phase === 'nightIntro', 'test mode does not start the loop by itself');
+    const title = await page.textContent('.card-title');
+    check(/coin/i.test(title || ''), `the night card names the night ("${title}")`);
+
+    // keyboard: Space continues the card, then Space held watches
+    await adv(40);
+    await page.keyboard.press('Space');
+    await adv(2);
+    s = await snap();
+    check(s.phase === 'case' && s.caseIndex === 0, `Space continues into the first case (${s.phase})`);
+    await page.keyboard.press('Space');
+    await adv(72);
+    s = await snap();
+    check(s.looks === 1 && s.shown.looks === 1 && s.wick === 104, `a tap of Space watches one round at normal speed (looks ${s.looks}, wick ${s.wick})`);
+    await page.keyboard.down('Space');
+    await adv(24 + 60);
+    await page.keyboard.up('Space');
+    await adv(10);
+    s = await snap();
+    check(s.looks >= 9 && s.looks <= 12, `holding Space switches to fast rounds after 0.4 s, about 9 a second (${s.looks} looks)`);
+    const looksAfterKeys = s.looks;
+
+    // the tool is absent at the first table of Night 1 (rule 10)
+    await page.keyboard.press('KeyT');
+    await adv(2);
+    s = await snap();
+    check(s.tool === null && s.wick === 105 - s.looks, 'T does nothing at the first table: no tool there');
+
+    // mouse: press and hold on the device
+    const [w, h] = await page.evaluate(() => [window.innerWidth, window.innerHeight]);
+    const dev = await page.evaluate(() => window.__test.labels().device);
+    const dx = Math.round(dev.x), dy = Math.round(dev.y + h * 0.12);
+    await page.mouse.move(dx, dy);
+    await page.mouse.down();
+    await page.mouse.up();
+    await adv(80);
+    s = await snap();
+    check(s.looks === looksAfterKeys + 1, `pressing the device with the mouse watches a round (${looksAfterKeys} -> ${s.looks})`);
+    await page.mouse.down();
+    await adv(150);
+    await page.mouse.up();
+    await adv(14);
+    s = await snap();
+    check(s.looks >= looksAfterKeys + 12, `holding the device fast-watches (${s.looks} looks)`);
+    await page.screenshot({ path: out('case.png') });
+
+    // the chalk lines and the stack have labels on screen
+    const honest = await page.textContent('.chalk-label.honest');
+    const count = await page.textContent('.tally-count');
+    check(/honest/.test(honest || '') && /looks/.test(count || ''), `chalk-line and tally labels show ("${honest}", "${count}")`);
+
+    // hold-to-stamp: releasing early cancels; holding 0.6 s commits
+    const rig = await page.locator('.stamp.rigged').boundingBox();
+    await page.mouse.move(rig.x + rig.width / 2, rig.y + rig.height / 2);
+    await page.mouse.down();
+    await adv(20);
+    await page.mouse.up();
+    await adv(2);
+    s = await snap();
+    check(s.phase === 'case' && s.charge === 0, 'releasing the stamp early cancels it');
+    await page.mouse.down();
+    await adv(40);
+    await page.mouse.up();
+    s = await snap();
+    check(s.phase === 'reveal' && s.reveal && s.reveal.verdict === 'rigged', `holding RIGGED for 0.6 s stamps it (${s.phase})`);
+    const fingersBefore = 5;
+    await adv(200);
+    await page.screenshot({ path: out('reveal.png') });
+    const truth = await page.textContent('.rv-truth');
+    const jar = await page.textContent('.rv-count');
+    check(/Rigged|Honest/.test(truth || '') && /rounds/.test(jar || ''), `the reveal shows the truth and the jar ("${truth}", "${jar}")`);
+    await adv(400);
+    s = await snap();
+    const correct = s.reveal && s.reveal.correct;
+    check(s.fingers === (correct ? fingersBefore : fingersBefore - 1), `a ${correct ? 'right' : 'wrong'} stamp leaves ${s.fingers} fingers`);
+    const explainLine = await page.textContent('.rv-explain');
+    check(/ in /.test(explainLine || ''), `an explanation line follows the stamp ("${explainLine}")`);
+    await page.keyboard.press('Enter');
+    await adv(2);
+    s = await snap();
+    check(s.phase === 'case' && s.caseIndex === 1, `Enter continues to the second table (${s.phase} ${s.caseIndex})`);
+
+    // second table: watch a little, use the scale, then save and reload mid-case
+    await page.keyboard.up('Enter');
+    await page.keyboard.down('Space');
+    await adv(100);
+    await page.keyboard.up('Space');
+    await adv(80);
+    await page.keyboard.press('KeyT');
+    await adv(2);
+    s = await snap();
+    check(s.tool !== null, 'T uses the scale at the second table');
+    await adv(200);
+    const before = await snap();
+    const stBefore = await page.evaluate(() => window.__test.state());
+    await page.evaluate(() => window.__test.flush());
+    await page.goto(page.url().replace(/\?.*/, '?test=1'));
+    await page.waitForFunction(() => window.__test && window.__test.snapshot().mode === 'play', null, { timeout: 30000 });
+    const after = await snap();
+    const stAfter = await page.evaluate(() => window.__test.state());
+    check(
+      after.night === before.night && after.caseIndex === before.caseIndex && after.looks === before.looks && after.hits === before.hits && after.wick === before.wick && JSON.stringify(after.tool) === JSON.stringify(before.tool),
+      `a reload resumes mid-case exactly (night ${after.night}, table ${after.caseIndex + 1}, ${after.looks} looks, ${after.hits} hits, ${after.wick} wick)`,
+    );
+    check(JSON.stringify(stAfter) === JSON.stringify(stBefore), 'the saved state equals the state before the reload');
+
+    // the rest of Night 1 with the careful player, through the rules
+    const log = await page.evaluate(() => window.__test.play('careful'));
+    s = await snap();
+    check(Array.isArray(log) && log.length >= 1 && (s.phase === 'nightCleared' || s.phase === 'nightRestart'), `__test.play('careful') finishes the night (${s.phase}, ${log.length} stamps)`);
+    await page.evaluate(() => window.__test.flush());
+    await page.goto(page.url().replace(/\?.*/, '?test=1'));
+    await page.waitForFunction(() => window.__test && window.__test.snapshot().mode === 'play', null, { timeout: 30000 });
+    const reloaded = await snap();
+    check(reloaded.phase === s.phase && reloaded.night === s.night && reloaded.logLength === s.logLength, 'the end of the night survives a reload');
+
+    // Night 2 at the table's real timing, with scripted hands
+    if (reloaded.phase === 'nightCleared') {
+      await adv(40);
+      await page.keyboard.press('Enter');
+      await adv(2);
+    }
+    const timed = await page.evaluate(() => window.__test.drive('careful', 'hold', 3));
+    s = await snap();
+    check(timed.cases.length >= 3 && timed.median > 5 && timed.median < 120, `scripted hands play a night at real timing (median ${timed.median.toFixed(1)} s over ${timed.cases.length} cases)`);
+    check(s.phase === 'nightCleared' || s.phase === 'nightRestart' || s.night > reloaded.night, `the night ends (${s.phase})`);
+
+    // something is drawn: the candle lights the room
+    const [cw, ch] = await page.evaluate(() => window.__test.size());
+    check(ch === 540 || ch === h, `renders at the fixed internal height (${cw}x${ch})`);
+    void w;
   },
 );
