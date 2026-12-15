@@ -44,6 +44,8 @@ export interface Room {
   resize(): void;
   /** True when a point in CSS pixels is on the device (or near enough to count on a phone). */
   pickDevice(clientX: number, clientY: number): boolean;
+  /** The same, from a pointer in -1..1 with y up (the kit's pointer.nx, ny). */
+  pickNdc(nx: number, ny: number): boolean;
   /** Where to put the DOM labels for the chalk lines and the tally, in CSS pixels. */
   labels(): { honest: ScreenPoint; crooked: ScreenPoint; stack: ScreenPoint; device: ScreenPoint; candle: ScreenPoint };
   /** RGBA of one canvas pixel (bottom-left origin, internal pixels), for the smoke test. */
@@ -336,8 +338,10 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
   const ray = new THREE.Raycaster();
   function pickDevice(clientX: number, clientY: number): boolean {
     const r = canvas.getBoundingClientRect();
-    const v = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
-    ray.setFromCamera(v, camera);
+    return pickNdc(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  }
+  function pickNdc(nx: number, ny: number): boolean {
+    ray.setFromCamera(new THREE.Vector2(nx, ny), camera);
     const targets: THREE.Object3D[] = [pickBox, ...(device ? device.pickables : [])];
     return ray.intersectObjects(targets, true).length > 0;
   }
@@ -372,7 +376,7 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
   camera.position.copy(seat);
   camera.lookAt(look);
   resize();
-  return { renderer, lowres, setDevice, frame, resize, pickDevice, labels, pixel };
+  return { renderer, lowres, setDevice, frame, resize, pickDevice, pickNdc, labels, pixel };
 }
 
 function makeChipTexture(): THREE.Texture {

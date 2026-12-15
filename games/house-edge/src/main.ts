@@ -1,11 +1,11 @@
-import { createLoop, createSave, createStrings, getPlatform, makeRng, seedFrom, type StringTable } from '@short/kit';
+import { createAudio, createInput, createLoop, createSave, createStrings, getPlatform, makeRng, seedFrom, type StringTable } from '@short/kit';
 import table from '../content/strings.en.json';
 import { NIGHTS, cloneRun, isRunState, newRun, playNight, PLAYERS, type PlayerId, type RunState, type Verdict } from './rules';
 import { createController, step, TIMING, type Controller, type CtlEvent, type Intent } from './game/controller';
 import { makeHands, median, playTimed, type Style } from './game/drive';
-import { createInput } from './standin/input';
 import { createRoom } from './view/room';
 import { createHud, type InputDevice } from './ui/hud';
+import { createSoundscape, defineSounds } from './view/sound';
 
 /* URL switches every game supports:
      ?seed=123   fixed seed for a new run (otherwise picked at start-up, or the saved run continues)
@@ -35,23 +35,29 @@ const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const uiRoot = document.querySelector<HTMLDivElement>('#ui')!;
 const room = createRoom(canvas);
 
-type Action = 'watch' | 'device' | 'next' | 'tool' | 'fair' | 'rigged' | 'stamp' | 'stampFair' | 'stampRigged' | 'pause';
+/* Controls (docs/games/01-house-edge.md section 6). Mouse and touch on the canvas are one action,
+   `point`; it watches only when the press began on the device. The stamps, the tool card and the
+   card buttons are DOM buttons: they set `dom` below. */
+type Action = 'watch' | 'point' | 'next' | 'tool' | 'fair' | 'rigged' | 'stamp' | 'pause';
 const input = createInput<Action>(
   canvas,
   {
     watch: { keys: ['Space'], pad: ['a'] },
-    device: {},
+    point: { mouse: [0], touch: true },
     next: { keys: ['Space', 'Enter', 'NumpadEnter'], pad: ['a'] },
     tool: { keys: ['KeyT'], pad: ['x'] },
     fair: { keys: ['KeyF', 'ArrowLeft'], pad: ['lb', 'left'] },
     rigged: { keys: ['KeyR', 'ArrowRight'], pad: ['rb', 'right'] },
     stamp: { keys: ['Enter', 'NumpadEnter'], pad: ['y'] },
-    stampFair: {},
-    stampRigged: {},
     pause: { keys: ['Escape'], pad: ['start'] },
   },
   1 / 60,
 );
+const dom = { stampFair: false, stampRigged: false };
+const audio = createAudio();
+defineSounds(audio);
+const sound = createSoundscape(audio);
+let onDevice = false;
 
 let ctl: Controller = createController(newRun(seedParam ?? 1));
 let mode: 'title' | 'play' | 'pause' = 'title';
@@ -71,6 +77,7 @@ function persist(): void {
 }
 
 function handle(events: CtlEvent[]): void {
+  sound.events(events);
   for (const e of events) {
     if (e.type === 'rules') dirty = true;
     if (e.type === 'phase') {
@@ -82,8 +89,8 @@ function handle(events: CtlEvent[]): void {
 
 // ---- the hud and its buttons
 const hud = createHud(uiRoot, t, {
-  stampDown: (v: Verdict) => input.virtual(v === 'fair' ? 'stampFair' : 'stampRigged', true),
-  stampUp: (v: Verdict) => input.virtual(v === 'fair' ? 'stampFair' : 'stampRigged', false),
+  stampDown: (v: Verdict) => void (v === 'fair' ? (dom.stampFair = true) : (dom.stampRigged = true)),
+  stampUp: (v: Verdict) => void (v === 'fair' ? (dom.stampFair = false) : (dom.stampRigged = false)),
   tool: () => (pendingTool = true),
   next: () => {
     if (ctl.run.phase === 'done') return startNew();
@@ -92,32 +99,15 @@ const hud = createHud(uiRoot, t, {
   pause: () => openPause(),
 });
 
-// ---- pointer on the device
-let devicePointer: number | null = null;
-canvas.addEventListener('pointerdown', (e) => {
-  if (mode !== 'play') return;
-  if (ctl.run.phase === 'case' && room.pickDevice(e.clientX, e.clientY)) {
-    devicePointer = e.pointerId;
-    canvas.setPointerCapture?.(e.pointerId);
-    input.virtual('device', true);
-  }
-  e.preventDefault();
-});
-const releaseDevice = (e: PointerEvent) => {
-  if (e.pointerId !== devicePointer) return;
-  devicePointer = null;
-  input.virtual('device', false);
-};
-canvas.addEventListener('pointerup', releaseDevice);
-canvas.addEventListener('pointercancel', releaseDevice);
-canvas.addEventListener('lostpointercapture', releaseDevice);
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('resize', () => room.resize());
 
 function readIntent(): Intent {
   input.poll();
   lastDevice = input.device;
-  const watchDown = input.down('watch') || input.down('device');
+  // a press on the canvas watches only if it began on the device
+  if (input.pressed('point')) onDevice = ctl.run.phase === 'case' && room.pickNdc(input.pointer.nx, input.pointer.ny);
+  if (!input.down('point')) onDevice = false;
+  const watchDown = input.down('watch') || (input.down('point') && onDevice);
   const stampDown = input.down('stamp');
   if (!watchDown) latch.watch = false;
   if (!stampDown) latch.stamp = false;
@@ -125,7 +115,7 @@ function readIntent(): Intent {
     watch: watchDown && !latch.watch,
     tool: input.pressed('tool') || pendingTool,
     choose: input.pressed('fair') ? 'fair' : input.pressed('rigged') ? 'rigged' : null,
-    stampHeld: input.down('stampFair') ? 'fair' : input.down('stampRigged') ? 'rigged' : stampDown && !latch.stamp ? 'chosen' : null,
+    stampHeld: dom.stampFair ? 'fair' : dom.stampRigged ? 'rigged' : stampDown && !latch.stamp ? 'chosen' : null,
     next: input.pressed('next') || pendingNext,
   };
   pendingTool = false;
@@ -175,6 +165,7 @@ function draw(): void {
     dt: testMode ? 1 : dt,
   });
   hud.update(ctl, { device: lastDevice, liveOdds, labels: room.labels() });
+  sound.room(mode !== 'title', s.wick / budget, s.wick > 0);
 }
 
 const loop = createLoop(() => update(), draw);
@@ -194,9 +185,9 @@ function startNew(): void {
 function openPause(): void {
   if (mode !== 'play') return;
   mode = 'pause';
-  input.virtual('device', false);
-  input.virtual('stampFair', false);
-  input.virtual('stampRigged', false);
+  audio.setPaused(true);
+  dom.stampFair = dom.stampRigged = false;
+  onDevice = false;
   hud.showPause({
     liveOdds,
     onResume: closePause,
@@ -216,6 +207,7 @@ function openPause(): void {
 }
 function closePause(): void {
   hud.hidePause();
+  audio.setPaused(false);
   mode = 'play';
   latch.watch = latch.stamp = true;
 }
@@ -296,6 +288,9 @@ const hook = {
   },
   labels() {
     return room.labels();
+  },
+  audio() {
+    return audio.stats();
   },
   /** RGBA of one canvas pixel, measured from the bottom-left corner in canvas pixels. */
   pixel(x: number, y: number): number[] {

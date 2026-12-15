@@ -23,10 +23,14 @@ withPage(
     const title = await page.textContent('.card-title');
     check(/coin/i.test(title || ''), `the night card names the night ("${title}")`);
 
-    // keyboard: Space continues the card, then Space held watches
+    // keyboard: Space continues the card (and unlocks sound), then Space held watches
+    const quiet = await page.evaluate(() => window.__test.audio());
+    check(!quiet.unlocked && quiet.started === 0, `sound is locked and silent before the first key (${quiet.state})`);
     await adv(40);
     await page.keyboard.press('Space');
     await adv(2);
+    const unlocked = await page.waitForFunction(() => window.__test.audio().state === 'running', null, { timeout: 5000 }).then(() => true, () => false);
+    check(unlocked, 'the first key press unlocks sound');
     s = await snap();
     check(s.phase === 'case' && s.caseIndex === 0, `Space continues into the first case (${s.phase})`);
     await page.keyboard.press('Space');
@@ -40,6 +44,8 @@ withPage(
     s = await snap();
     check(s.looks >= 9 && s.looks <= 12, `holding Space switches to fast rounds after 0.4 s, about 9 a second (${s.looks} looks)`);
     const looksAfterKeys = s.looks;
+    const a = await page.evaluate(() => window.__test.audio());
+    check(a.perBus.sfx >= 1 && a.perBus.ambience >= 1, `rounds landing play on the sfx bus and the room drone on ambience (sfx ${a.perBus.sfx}, ambience ${a.perBus.ambience})`);
 
     // the tool is absent at the first table of Night 1 (rule 10)
     await page.keyboard.press('KeyT');
