@@ -1,75 +1,332 @@
-import * as THREE from 'three';
-import { createLoop, createStrings, getPlatform, makeRng, type StringTable } from '@short/kit';
+import { createLoop, createSave, createStrings, getPlatform, makeRng, seedFrom, type StringTable } from '@short/kit';
 import table from '../content/strings.en.json';
-import { newGame, update, type GameState } from './game';
+import { NIGHTS, cloneRun, isRunState, newRun, playNight, PLAYERS, type PlayerId, type RunState, type Verdict } from './rules';
+import { createController, step, TIMING, type Controller, type CtlEvent, type Intent } from './game/controller';
+import { makeHands, median, playTimed, type Style } from './game/drive';
+import { createInput } from './standin/input';
+import { createRoom } from './view/room';
+import { createHud, type InputDevice } from './ui/hud';
 
 /* URL switches every game supports:
-     ?seed=123   fixed seed (otherwise picked at start-up)
-     ?test=1     do not start the frame loop; a test drives the game through window.__test   */
+     ?seed=123   fixed seed for a new run (otherwise picked at start-up, or the saved run continues)
+     ?test=1     do not start the frame loop; a test drives the game through window.__test
+     ?night=N    start a new run at night N (for testing a later night)                          */
 const params = new URLSearchParams(location.search);
-const seed = params.has('seed') ? Number(params.get('seed')) >>> 0 : (Date.now() & 0x7fffffff) >>> 0;
 const testMode = params.has('test');
+const seedParam = params.has('seed') ? Number(params.get('seed')) >>> 0 : null;
+const nightParam = params.has('night') ? Math.max(1, Math.min(NIGHTS.length, Number(params.get('night')) | 0)) : null;
 
 const platform = getPlatform({ game: 'house-edge' });
 const t = createStrings(table as StringTable, (key) => console.error('missing string: ' + key));
-const state: GameState = newGame(makeRng(seed));
+
+interface SaveData {
+  run: RunState | null;
+  seenReveal: boolean;
+  liveOdds: boolean;
+}
+const store = createSave<SaveData>(platform.kv, {
+  game: 'house-edge',
+  version: 1,
+  defaults: () => ({ run: null, seenReveal: false, liveOdds: false }),
+  validate: (d) => !!d && typeof d === 'object' && ((d as SaveData).run === null || isRunState((d as SaveData).run)),
+});
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b0b0d);
-const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 50);
-camera.position.set(0, 1.2, 3.2);
-camera.lookAt(0, 0, 0);
-const cube = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.6 }));
-scene.add(cube, new THREE.AmbientLight(0xffffff, 0.35));
-const key = new THREE.DirectionalLight(0xfff2d0, 2.2);
-key.position.set(2, 3, 2);
-scene.add(key);
+const uiRoot = document.querySelector<HTMLDivElement>('#ui')!;
+const room = createRoom(canvas);
 
-function resize(): void {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+type Action = 'watch' | 'device' | 'next' | 'tool' | 'fair' | 'rigged' | 'stamp' | 'stampFair' | 'stampRigged' | 'pause';
+const input = createInput<Action>(
+  canvas,
+  {
+    watch: { keys: ['Space'], pad: ['a'] },
+    device: {},
+    next: { keys: ['Space', 'Enter', 'NumpadEnter'], pad: ['a'] },
+    tool: { keys: ['KeyT'], pad: ['x'] },
+    fair: { keys: ['KeyF', 'ArrowLeft'], pad: ['lb', 'left'] },
+    rigged: { keys: ['KeyR', 'ArrowRight'], pad: ['rb', 'right'] },
+    stamp: { keys: ['Enter', 'NumpadEnter'], pad: ['y'] },
+    stampFair: {},
+    stampRigged: {},
+    pause: { keys: ['Escape'], pad: ['start'] },
+  },
+  1 / 60,
+);
+
+let ctl: Controller = createController(newRun(seedParam ?? 1));
+let mode: 'title' | 'play' | 'pause' = 'title';
+let liveOdds = false;
+let pendingTool = false;
+let pendingNext = false;
+const latch = { watch: false, stamp: false };
+let lastDevice: InputDevice = 'mouse';
+
+// ---- saving: after every rules action, one write at a time
+let saving: Promise<void> = Promise.resolve();
+let dirty = false;
+function persist(): void {
+  dirty = false;
+  const data: SaveData = { run: cloneRun(ctl.run), seenReveal: ctl.seenReveal, liveOdds };
+  saving = saving.then(() => store.save(data)).catch((e) => console.warn('save failed', e));
 }
-window.addEventListener('resize', resize);
-resize();
 
-const hud = document.querySelector<HTMLDivElement>('#hud')!;
+function handle(events: CtlEvent[]): void {
+  for (const e of events) {
+    if (e.type === 'rules') dirty = true;
+    if (e.type === 'phase') {
+      latch.watch = true;
+      latch.stamp = true;
+    }
+  }
+}
+
+// ---- the hud and its buttons
+const hud = createHud(uiRoot, t, {
+  stampDown: (v: Verdict) => input.virtual(v === 'fair' ? 'stampFair' : 'stampRigged', true),
+  stampUp: (v: Verdict) => input.virtual(v === 'fair' ? 'stampFair' : 'stampRigged', false),
+  tool: () => (pendingTool = true),
+  next: () => {
+    if (ctl.run.phase === 'done') return startNew();
+    pendingNext = true;
+  },
+  pause: () => openPause(),
+});
+
+// ---- pointer on the device
+let devicePointer: number | null = null;
+canvas.addEventListener('pointerdown', (e) => {
+  if (mode !== 'play') return;
+  if (ctl.run.phase === 'case' && room.pickDevice(e.clientX, e.clientY)) {
+    devicePointer = e.pointerId;
+    canvas.setPointerCapture?.(e.pointerId);
+    input.virtual('device', true);
+  }
+  e.preventDefault();
+});
+const releaseDevice = (e: PointerEvent) => {
+  if (e.pointerId !== devicePointer) return;
+  devicePointer = null;
+  input.virtual('device', false);
+};
+canvas.addEventListener('pointerup', releaseDevice);
+canvas.addEventListener('pointercancel', releaseDevice);
+canvas.addEventListener('lostpointercapture', releaseDevice);
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('resize', () => room.resize());
+
+function readIntent(): Intent {
+  input.poll();
+  lastDevice = input.device;
+  const watchDown = input.down('watch') || input.down('device');
+  const stampDown = input.down('stamp');
+  if (!watchDown) latch.watch = false;
+  if (!stampDown) latch.stamp = false;
+  const intent: Intent = {
+    watch: watchDown && !latch.watch,
+    tool: input.pressed('tool') || pendingTool,
+    choose: input.pressed('fair') ? 'fair' : input.pressed('rigged') ? 'rigged' : null,
+    stampHeld: input.down('stampFair') ? 'fair' : input.down('stampRigged') ? 'rigged' : stampDown && !latch.stamp ? 'chosen' : null,
+    next: input.pressed('next') || pendingNext,
+  };
+  pendingTool = false;
+  pendingNext = false;
+  if (input.pressed('pause')) openPause();
+  return intent;
+}
+
+function update(): void {
+  if (mode === 'pause') {
+    input.poll();
+    if (input.pressed('pause')) closePause();
+    return;
+  }
+  if (mode !== 'play') {
+    input.poll();
+    return;
+  }
+  handle(step(ctl, readIntent()));
+  if (dirty) persist();
+}
+
+const t0 = performance.now();
+let lastFrame = t0;
 function draw(): void {
-  cube.rotation.y = state.angle;
-  renderer.render(scene, camera);
-  hud.textContent = t('hud.line', { step: state.step, where: platform.kind });
+  const now = performance.now();
+  const dt = Math.min(0.1, (now - lastFrame) / 1000);
+  lastFrame = now;
+  const s = ctl.run;
+  const cur = s.current;
+  const budget = NIGHTS[s.night - 1]!.budget;
+  room.frame({
+    device: cur.device,
+    gaff: cur.gaff,
+    round: ctl.round,
+    last: ctl.last,
+    tool: ctl.tool ?? (cur.tool && s.phase === 'case' ? { t: 1, positive: cur.tool.positive } : null),
+    looks: ctl.shown.looks,
+    hits: ctl.shown.hits,
+    wickFrac: s.wick / budget,
+    wick: s.wick,
+    fingers: s.fingers,
+    watching: ctl.round !== null || ctl.watchHeld > 0,
+    pointer: input.pointer,
+    stampCharge: Math.min(1, ctl.charge / TIMING.stampHold),
+    time: (now - t0) / 1000,
+    dt: testMode ? 1 : dt,
+  });
+  hud.update(ctl, { device: lastDevice, liveOdds, labels: room.labels() });
 }
 
-const loop = createLoop((dt) => update(state, dt), draw);
+const loop = createLoop(() => update(), draw);
 
-/* The test hook every game exposes. Keep it small and serialisable. */
+// ---- title, pause, new run
+function begin(run: RunState, seen: boolean): void {
+  ctl = createController(run, seen);
+  mode = 'play';
+  latch.watch = latch.stamp = true;
+  hud.hideTitle();
+  persist();
+}
+function startNew(): void {
+  const seed = seedParam ?? ((Date.now() ^ (performance.now() * 1000)) >>> 0);
+  begin(newRun(seed, nightParam ? { night: nightParam } : {}), ctl.seenReveal);
+}
+function openPause(): void {
+  if (mode !== 'play') return;
+  mode = 'pause';
+  input.virtual('device', false);
+  input.virtual('stampFair', false);
+  input.virtual('stampRigged', false);
+  hud.showPause({
+    liveOdds,
+    onResume: closePause,
+    onLive: () => {
+      liveOdds = !liveOdds;
+      persist();
+      hud.hidePause();
+      mode = 'play';
+      openPause();
+    },
+    onNew: () => {
+      hud.hidePause();
+      startNew();
+    },
+    onFullscreen: () => void platform.setFullscreen(!document.fullscreenElement),
+  });
+}
+function closePause(): void {
+  hud.hidePause();
+  mode = 'play';
+  latch.watch = latch.stamp = true;
+}
+
+// ---- the test hook. Everything it returns is serialisable.
 const hook = {
-  seed,
+  get seed() {
+    return ctl.run.seed;
+  },
   advance(n: number): void {
     loop.advance(n);
     draw();
   },
-  snapshot(): GameState & { platform: string } {
-    return { ...state, platform: platform.kind };
+  snapshot() {
+    const s = ctl.run;
+    return {
+      mode,
+      platform: platform.kind,
+      seed: s.seed,
+      night: s.night,
+      attempt: s.attempt,
+      caseIndex: s.caseIndex,
+      phase: s.phase,
+      wick: s.wick,
+      fingers: s.fingers,
+      restarts: s.restarts,
+      looks: s.current.looks,
+      hits: s.current.hits,
+      tool: s.current.tool,
+      shown: { ...ctl.shown },
+      round: ctl.round ? { ...ctl.round } : null,
+      chosen: ctl.chosen,
+      charge: ctl.charge,
+      reveal: ctl.reveal ? { ...ctl.reveal } : null,
+      steps: ctl.steps,
+      logLength: s.log.length,
+      liveOdds,
+    };
+  },
+  state(): RunState {
+    return cloneRun(ctl.run);
+  },
+  /** Start a run from the title screen, as the Sit down button does. */
+  begin(): void {
+    if (mode === 'title') startNew();
+  },
+  players(): string[] {
+    return PLAYERS.map((p) => p.id);
+  },
+  /** Plays the rest of the current night instantly through the rules with a simulated player. Returns its log. */
+  play(policy: PlayerId, seed = 1) {
+    if (mode === 'title') startNew();
+    const log = playNight(ctl.run, policy, makeRng(seedFrom(seed, 'hands', policy)));
+    ctl = createController(ctl.run, ctl.seenReveal);
+    persist();
+    draw();
+    return log;
+  },
+  /** Plays the current night at the table's real timing with scripted hands. Returns seconds per case. */
+  drive(policy: PlayerId, style: Style = 'hold', seed = 1, maxSteps = 60 * 60 * 30) {
+    if (mode === 'title') startNew();
+    const hands = makeHands(policy, style, makeRng(seedFrom(seed, 'hands', policy)));
+    const cases = playTimed(ctl, hands, { maxSteps, onStep: (ev) => handle(ev) });
+    if (dirty) persist();
+    draw();
+    return { cases, median: median(cases.map((c) => c.seconds)) };
+  },
+  /** Steps n times with the given intent, as if a player held it. */
+  hold(intent: Partial<Intent>, n = 1): void {
+    const full: Intent = { watch: false, tool: false, choose: null, stampHeld: null, next: false, ...intent };
+    for (let i = 0; i < n; i++) handle(step(ctl, full));
+    if (dirty) persist();
+    draw();
+  },
+  /** Resolves when every queued save has been written. */
+  flush(): Promise<void> {
+    return saving;
+  },
+  labels() {
+    return room.labels();
   },
   /** RGBA of one canvas pixel, measured from the bottom-left corner in canvas pixels. */
   pixel(x: number, y: number): number[] {
-    renderer.render(scene, camera);
-    const gl = renderer.getContext();
-    const px = new Uint8Array(4);
-    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    return Array.from(px);
+    draw();
+    return room.pixel(x, y);
   },
   size(): [number, number] {
-    return [renderer.domElement.width, renderer.domElement.height];
+    return [canvas.width, canvas.height];
   },
 };
 (window as unknown as { __test: typeof hook }).__test = hook;
 
-if (testMode) draw();
-else loop.start();
+// ---- boot
+async function boot(): Promise<void> {
+  const { data } = await store.load();
+  liveOdds = data.liveOdds;
+  const saved = data.run && data.run.phase !== 'done' ? data.run : null;
+  if (testMode) {
+    if (seedParam !== null || !saved) startNew();
+    else begin(saved, data.seenReveal);
+    draw();
+    return;
+  }
+  if (seedParam !== null || nightParam !== null) ctl = createController(newRun(seedParam ?? 1, nightParam ? { night: nightParam } : {}), data.seenReveal);
+  else if (saved) ctl = createController(cloneRun(saved), data.seenReveal);
+  hud.showTitle({
+    canContinue: !!saved && seedParam === null && nightParam === null,
+    night: saved?.night ?? 1,
+    onBegin: startNew,
+    onContinue: () => begin(cloneRun(saved!), data.seenReveal),
+  });
+  loop.start();
+}
+void boot();

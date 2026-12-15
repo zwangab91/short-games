@@ -1,7 +1,725 @@
 {
-  "hud.line": {
-    "text": "house-edge · step {step} · {where}",
+  "title.name": {
+    "text": "House Edge",
     "by": "ai-draft",
-    "note": "Scaffold debug line copied from the template. Replace it with the game."
+    "note": "Codename only. The store title must change (docs/games/01-house-edge.md); the owner picks it."
+  },
+  "title.tagline": {
+    "text": "You owe the House. You will work it off at its tables, by candlelight.",
+    "by": "ai-draft"
+  },
+  "title.begin": {
+    "text": "Sit down",
+    "by": "ai-draft"
+  },
+  "title.continue": {
+    "text": "Continue: Night {night}",
+    "by": "ai-draft"
+  },
+  "title.newRun": {
+    "text": "Start a new debt",
+    "by": "ai-draft"
+  },
+  "title.controls": {
+    "text": "Mouse, touch, keyboard or gamepad. Escape pauses.",
+    "by": "ai-draft"
+  },
+  "night.label": {
+    "text": "Night {n}",
+    "by": "ai-draft"
+  },
+  "night.coin.title": {
+    "text": "The coin",
+    "by": "ai-draft"
+  },
+  "night.coin.teaches": {
+    "text": "Three coins. Watch until the stack of heads settles near one chalk line, then stamp. A wrong stamp costs a finger.",
+    "by": "ai-draft",
+    "note": "One or two lines on the night card."
+  },
+  "night.die.title": {
+    "text": "The die",
+    "by": "ai-draft"
+  },
+  "night.die.teaches": {
+    "text": "Sixes are rare. So is being sure. The last table is a coin shaved so fine you will want the scale.",
+    "by": "ai-draft",
+    "note": "One or two lines on the night card."
+  },
+  "night.drum.title": {
+    "text": "The drum and the cards",
+    "by": "ai-draft"
+  },
+  "night.drum.teaches": {
+    "text": "Here a crooked table pays out less, not more. Watch which line the stack sinks toward.",
+    "by": "ai-draft",
+    "note": "One or two lines on the night card."
+  },
+  "night.wheel.title": {
+    "text": "The wheel",
+    "by": "ai-draft"
+  },
+  "night.wheel.teaches": {
+    "text": "One candle for three tables. Spend it where the doubt is.",
+    "by": "ai-draft",
+    "note": "One or two lines on the night card."
+  },
+  "night.informant.title": {
+    "text": "The informant",
+    "by": "ai-draft"
+  },
+  "night.informant.teaches": {
+    "text": "Tonight each table comes with a tip. Start from what it says; do not stop there.",
+    "by": "ai-draft",
+    "note": "One or two lines on the night card."
+  },
+  "night.slots.title": {
+    "text": "Slots and shells",
+    "by": "ai-draft"
+  },
+  "night.slots.teaches": {
+    "text": "Wins are rare. Small samples lie.",
+    "by": "ai-draft",
+    "note": "One or two lines on the night card."
+  },
+  "night.quiet.title": {
+    "text": "A quiet night",
+    "by": "ai-draft"
+  },
+  "night.quiet.teaches": {
+    "text": "The informant says most of these are honest. Most alarms will be false.",
+    "by": "ai-draft",
+    "note": "One or two lines on the night card."
+  },
+  "night.last.title": {
+    "text": "The last audit",
+    "by": "ai-draft"
+  },
+  "night.last.teaches": {
+    "text": "Four subtle tables, the longest candle. Everything you have learned.",
+    "by": "ai-draft",
+    "note": "One or two lines on the night card."
+  },
+  "night.tables": {
+    "text": "{cases} tables. One candle of {wick} wick.",
+    "by": "ai-draft"
+  },
+  "night.begin": {
+    "text": "Light the candle",
+    "by": "ai-draft"
+  },
+  "night.restart.title": {
+    "text": "The House sews {n} fingers back on.",
+    "by": "ai-draft"
+  },
+  "night.restart.body": {
+    "text": "Night {n} begins again, with new tables and a new candle.",
+    "by": "ai-draft"
+  },
+  "night.cleared.title": {
+    "text": "Dawn.",
+    "by": "ai-draft"
+  },
+  "night.cleared.body": {
+    "text": "Night {n} is done. {wick} wick burns down unused.",
+    "by": "ai-draft"
+  },
+  "night.cleared.next": {
+    "text": "The next night",
+    "by": "ai-draft"
+  },
+  "done.title": {
+    "text": "The debt is paid.",
+    "by": "ai-draft"
+  },
+  "done.body": {
+    "text": "You audited {cases} tables, stamped {right} of them right, and leave with {fingers} fingers.",
+    "by": "ai-draft"
+  },
+  "done.again": {
+    "text": "Sit down again",
+    "by": "ai-draft"
+  },
+  "hud.night": {
+    "text": "Night {night} · table {case} of {cases}",
+    "by": "ai-draft"
+  },
+  "hud.wick": {
+    "text": "Wick {wick}",
+    "by": "ai-draft"
+  },
+  "hud.fingers": {
+    "text": "Fingers {n}",
+    "by": "ai-draft"
+  },
+  "hud.marks": {
+    "text": "Marks struck {n}",
+    "by": "ai-draft"
+  },
+  "hud.pause": {
+    "text": "Pause",
+    "by": "ai-draft"
+  },
+  "rate.in": {
+    "text": "{num} in {den}",
+    "by": "ai-draft",
+    "note": "How a stated chance is written, e.g. 1 in 6."
+  },
+  "rate.of": {
+    "text": "{num} of {den}",
+    "by": "ai-draft",
+    "note": "For the deck: 16 of 52."
+  },
+  "device.coin.placard": {
+    "text": "Heads pays the House. Honest coins: {rate}.",
+    "by": "ai-draft"
+  },
+  "device.coin.hitCap": {
+    "text": "Heads",
+    "by": "ai-draft"
+  },
+  "device.coin.hits": {
+    "text": "heads",
+    "by": "ai-draft"
+  },
+  "device.coin.fairTable": {
+    "text": "A fair coin",
+    "by": "ai-draft",
+    "note": "Start of an explanation line: 'A fair coin gives 8 or more heads in 10 about 1 time in 18.'"
+  },
+  "device.die.placard": {
+    "text": "A six pays the House. Honest dice: {rate}.",
+    "by": "ai-draft"
+  },
+  "device.die.hitCap": {
+    "text": "Sixes",
+    "by": "ai-draft"
+  },
+  "device.die.hits": {
+    "text": "sixes",
+    "by": "ai-draft"
+  },
+  "device.die.fairTable": {
+    "text": "A fair die",
+    "by": "ai-draft",
+    "note": "Start of an explanation line: 'A fair coin gives 8 or more heads in 10 about 1 time in 18.'"
+  },
+  "device.cards.placard": {
+    "text": "A ten or a face card pays the House. Honest decks: {rate}.",
+    "by": "ai-draft"
+  },
+  "device.cards.hitCap": {
+    "text": "Tens and faces",
+    "by": "ai-draft"
+  },
+  "device.cards.hits": {
+    "text": "tens and faces",
+    "by": "ai-draft"
+  },
+  "device.cards.fairTable": {
+    "text": "A fair deck",
+    "by": "ai-draft",
+    "note": "Start of an explanation line: 'A fair coin gives 8 or more heads in 10 about 1 time in 18.'"
+  },
+  "device.wheel.placard": {
+    "text": "The ball in the House's {num} pockets pays the House. Honest wheels: {rate}.",
+    "by": "ai-draft"
+  },
+  "device.wheel.hitCap": {
+    "text": "House pockets",
+    "by": "ai-draft"
+  },
+  "device.wheel.hits": {
+    "text": "House pockets",
+    "by": "ai-draft"
+  },
+  "device.wheel.fairTable": {
+    "text": "A fair wheel",
+    "by": "ai-draft",
+    "note": "Start of an explanation line: 'A fair coin gives 8 or more heads in 10 about 1 time in 18.'"
+  },
+  "device.drum.placard": {
+    "text": "Your colour drawn pays you. You hold {num} balls of {den}. Honest drums: {rate}.",
+    "by": "ai-draft"
+  },
+  "device.drum.hitCap": {
+    "text": "Your colour",
+    "by": "ai-draft"
+  },
+  "device.drum.hits": {
+    "text": "draws of your colour",
+    "by": "ai-draft"
+  },
+  "device.drum.fairTable": {
+    "text": "A fair drum",
+    "by": "ai-draft",
+    "note": "Start of an explanation line: 'A fair coin gives 8 or more heads in 10 about 1 time in 18.'"
+  },
+  "device.slots.placard": {
+    "text": "A paying line pays you. Honest machines: {rate}.",
+    "by": "ai-draft"
+  },
+  "device.slots.hitCap": {
+    "text": "Paying lines",
+    "by": "ai-draft"
+  },
+  "device.slots.hits": {
+    "text": "paying lines",
+    "by": "ai-draft"
+  },
+  "device.slots.fairTable": {
+    "text": "A fair machine",
+    "by": "ai-draft",
+    "note": "Start of an explanation line: 'A fair coin gives 8 or more heads in 10 about 1 time in 18.'"
+  },
+  "device.shell.placard": {
+    "text": "The pea under your shell pays you. Honest games: {rate}.",
+    "by": "ai-draft"
+  },
+  "device.shell.hitCap": {
+    "text": "Wins",
+    "by": "ai-draft"
+  },
+  "device.shell.hits": {
+    "text": "wins",
+    "by": "ai-draft"
+  },
+  "device.shell.fairTable": {
+    "text": "A fair game",
+    "by": "ai-draft",
+    "note": "Start of an explanation line: 'A fair coin gives 8 or more heads in 10 about 1 time in 18.'"
+  },
+  "gaff.coin.heavy.name": {
+    "text": "a heavy coin",
+    "by": "ai-draft"
+  },
+  "gaff.coin.heavy.plural": {
+    "text": "heavy coins",
+    "by": "ai-draft"
+  },
+  "gaff.coin.heavy.table": {
+    "text": "A heavy coin",
+    "by": "ai-draft"
+  },
+  "gaff.coin.shaved.name": {
+    "text": "a shaved coin",
+    "by": "ai-draft"
+  },
+  "gaff.coin.shaved.plural": {
+    "text": "shaved coins",
+    "by": "ai-draft"
+  },
+  "gaff.coin.shaved.table": {
+    "text": "A shaved coin",
+    "by": "ai-draft"
+  },
+  "gaff.die.loaded.name": {
+    "text": "a loaded die",
+    "by": "ai-draft"
+  },
+  "gaff.die.loaded.plural": {
+    "text": "loaded dice",
+    "by": "ai-draft"
+  },
+  "gaff.die.loaded.table": {
+    "text": "A loaded die",
+    "by": "ai-draft"
+  },
+  "gaff.die.tapped.name": {
+    "text": "a tapped die",
+    "by": "ai-draft"
+  },
+  "gaff.die.tapped.plural": {
+    "text": "tapped dice",
+    "by": "ai-draft"
+  },
+  "gaff.die.tapped.table": {
+    "text": "A tapped die",
+    "by": "ai-draft"
+  },
+  "gaff.cards.stacked.name": {
+    "text": "a stacked deck",
+    "by": "ai-draft"
+  },
+  "gaff.cards.stacked.plural": {
+    "text": "stacked decks",
+    "by": "ai-draft"
+  },
+  "gaff.cards.stacked.table": {
+    "text": "A stacked deck",
+    "by": "ai-draft"
+  },
+  "gaff.cards.salted.name": {
+    "text": "a salted deck",
+    "by": "ai-draft"
+  },
+  "gaff.cards.salted.plural": {
+    "text": "salted decks",
+    "by": "ai-draft"
+  },
+  "gaff.cards.salted.table": {
+    "text": "A salted deck",
+    "by": "ai-draft"
+  },
+  "gaff.wheel.magnet.name": {
+    "text": "a magnet under the wheel",
+    "by": "ai-draft"
+  },
+  "gaff.wheel.magnet.plural": {
+    "text": "magnet wheels",
+    "by": "ai-draft"
+  },
+  "gaff.wheel.magnet.table": {
+    "text": "A magnet wheel",
+    "by": "ai-draft"
+  },
+  "gaff.wheel.tilt.name": {
+    "text": "a tilted wheel",
+    "by": "ai-draft"
+  },
+  "gaff.wheel.tilt.plural": {
+    "text": "tilted wheels",
+    "by": "ai-draft"
+  },
+  "gaff.wheel.tilt.table": {
+    "text": "A tilted wheel",
+    "by": "ai-draft"
+  },
+  "gaff.drum.short.name": {
+    "text": "a drum short of your colour",
+    "by": "ai-draft"
+  },
+  "gaff.drum.short.plural": {
+    "text": "short drums",
+    "by": "ai-draft"
+  },
+  "gaff.drum.short.table": {
+    "text": "A short drum",
+    "by": "ai-draft"
+  },
+  "gaff.drum.light.name": {
+    "text": "a drum light on your colour",
+    "by": "ai-draft"
+  },
+  "gaff.drum.light.plural": {
+    "text": "light drums",
+    "by": "ai-draft"
+  },
+  "gaff.drum.light.table": {
+    "text": "A light drum",
+    "by": "ai-draft"
+  },
+  "gaff.slots.starved.name": {
+    "text": "a starved machine",
+    "by": "ai-draft"
+  },
+  "gaff.slots.starved.plural": {
+    "text": "starved machines",
+    "by": "ai-draft"
+  },
+  "gaff.slots.starved.table": {
+    "text": "A starved machine",
+    "by": "ai-draft"
+  },
+  "gaff.slots.tight.name": {
+    "text": "a tight machine",
+    "by": "ai-draft"
+  },
+  "gaff.slots.tight.plural": {
+    "text": "tight machines",
+    "by": "ai-draft"
+  },
+  "gaff.slots.tight.table": {
+    "text": "A tight machine",
+    "by": "ai-draft"
+  },
+  "gaff.shell.palmed.name": {
+    "text": "a palmed pea",
+    "by": "ai-draft"
+  },
+  "gaff.shell.palmed.plural": {
+    "text": "palmed games",
+    "by": "ai-draft"
+  },
+  "gaff.shell.palmed.table": {
+    "text": "A palmed game",
+    "by": "ai-draft"
+  },
+  "gaff.shell.slow.name": {
+    "text": "a slow hand",
+    "by": "ai-draft"
+  },
+  "gaff.shell.slow.plural": {
+    "text": "slow-hand games",
+    "by": "ai-draft"
+  },
+  "gaff.shell.slow.table": {
+    "text": "A slow-hand game",
+    "by": "ai-draft"
+  },
+  "charge.line": {
+    "text": "Suspected: {gaff}. {hitCap} {rate}.",
+    "by": "ai-draft",
+    "note": "The charge sheet. Example: Suspected: a tapped die. Sixes 28 in 100."
+  },
+  "tip.slip": {
+    "text": "The informant says {rate} this one is crooked.",
+    "by": "ai-draft"
+  },
+  "tip.none": {
+    "text": "The House's standing word: {rate} of its suspect tables are crooked.",
+    "by": "ai-draft"
+  },
+  "tool.scale.name": {
+    "text": "Scale",
+    "by": "ai-draft"
+  },
+  "tool.scale.positive": {
+    "text": "The scale tips. It reads heavy.",
+    "by": "ai-draft"
+  },
+  "tool.scale.negative": {
+    "text": "The scale sits level.",
+    "by": "ai-draft"
+  },
+  "tool.float.name": {
+    "text": "Float test",
+    "by": "ai-draft"
+  },
+  "tool.float.positive": {
+    "text": "The die bobs six-up, again and again.",
+    "by": "ai-draft"
+  },
+  "tool.float.negative": {
+    "text": "The die turns freely in the water.",
+    "by": "ai-draft"
+  },
+  "tool.uv.name": {
+    "text": "UV lamp",
+    "by": "ai-draft"
+  },
+  "tool.uv.positive": {
+    "text": "Marks glow on the backs.",
+    "by": "ai-draft"
+  },
+  "tool.uv.negative": {
+    "text": "The backs stay dark.",
+    "by": "ai-draft"
+  },
+  "tool.level.name": {
+    "text": "Spirit level",
+    "by": "ai-draft"
+  },
+  "tool.level.positive": {
+    "text": "The bubble drifts off centre.",
+    "by": "ai-draft"
+  },
+  "tool.level.negative": {
+    "text": "The bubble sits in the middle.",
+    "by": "ai-draft"
+  },
+  "tool.peek.name": {
+    "text": "Peek in the drum",
+    "by": "ai-draft"
+  },
+  "tool.peek.positive": {
+    "text": "Your colour is thin in there.",
+    "by": "ai-draft"
+  },
+  "tool.peek.negative": {
+    "text": "Your colour looks fair in there.",
+    "by": "ai-draft"
+  },
+  "tool.back.name": {
+    "text": "Open the back",
+    "by": "ai-draft"
+  },
+  "tool.back.positive": {
+    "text": "A bent pawl. Something is braking the reels.",
+    "by": "ai-draft"
+  },
+  "tool.back.negative": {
+    "text": "Clean springs, nothing touching the reels.",
+    "by": "ai-draft"
+  },
+  "tool.mirror.name": {
+    "text": "Mirror",
+    "by": "ai-draft"
+  },
+  "tool.mirror.positive": {
+    "text": "The mirror catches the pea leaving.",
+    "by": "ai-draft"
+  },
+  "tool.mirror.negative": {
+    "text": "The mirror shows nothing odd.",
+    "by": "ai-draft"
+  },
+  "tool.card": {
+    "text": "Catches {catches} {plural} in {den}. Cries wolf on {wolf} honest ones in {den}.",
+    "by": "ai-draft"
+  },
+  "tool.cost": {
+    "text": "{cost} wick",
+    "by": "ai-draft"
+  },
+  "tool.absent": {
+    "text": "No tool at this table. Watch.",
+    "by": "ai-draft"
+  },
+  "tool.used": {
+    "text": "Used",
+    "by": "ai-draft"
+  },
+  "tool.key": {
+    "text": "T",
+    "by": "ai-draft"
+  },
+  "tally.count": {
+    "text": "{looks} looks · {hits} {noun}",
+    "by": "ai-draft"
+  },
+  "chalk.honest": {
+    "text": "honest",
+    "by": "ai-draft"
+  },
+  "chalk.crooked": {
+    "text": "crooked",
+    "by": "ai-draft"
+  },
+  "prompt.watch.mouse": {
+    "text": "Hold the device to watch. Each look burns {cost} wick.",
+    "by": "ai-draft"
+  },
+  "prompt.watch.keyboard": {
+    "text": "Hold Space to watch. Each look burns {cost} wick.",
+    "by": "ai-draft"
+  },
+  "prompt.watch.touch": {
+    "text": "Touch and hold the device to watch. Each look burns {cost} wick.",
+    "by": "ai-draft"
+  },
+  "prompt.watch.gamepad": {
+    "text": "Hold A to watch. Each look burns {cost} wick.",
+    "by": "ai-draft"
+  },
+  "prompt.stamp.mouse": {
+    "text": "Hold a stamp down to commit. It cannot be undone.",
+    "by": "ai-draft"
+  },
+  "prompt.stamp.keyboard": {
+    "text": "F or R to choose, hold Enter to commit. It cannot be undone.",
+    "by": "ai-draft"
+  },
+  "prompt.stamp.touch": {
+    "text": "Hold a stamp down to commit. It cannot be undone.",
+    "by": "ai-draft"
+  },
+  "prompt.stamp.gamepad": {
+    "text": "LB or RB to choose, hold Y to commit. It cannot be undone.",
+    "by": "ai-draft"
+  },
+  "prompt.dark": {
+    "text": "The candle is out. Stamp what is left in the dark.",
+    "by": "ai-draft"
+  },
+  "stamp.fair": {
+    "text": "FAIR",
+    "by": "ai-draft"
+  },
+  "stamp.rigged": {
+    "text": "RIGGED",
+    "by": "ai-draft"
+  },
+  "reveal.rigged": {
+    "text": "Rigged: {gaff}.",
+    "by": "ai-draft"
+  },
+  "reveal.fair": {
+    "text": "Honest.",
+    "by": "ai-draft"
+  },
+  "reveal.jar": {
+    "text": "{n} more rounds: {k} {noun}.",
+    "by": "ai-draft"
+  },
+  "reveal.posted": {
+    "text": "posted {rate}",
+    "by": "ai-draft"
+  },
+  "reveal.gaffLine": {
+    "text": "{gaff} {rate}",
+    "by": "ai-draft"
+  },
+  "reveal.right": {
+    "text": "Right. One mark struck off your debt.",
+    "by": "ai-draft"
+  },
+  "reveal.wrong": {
+    "text": "Wrong. The House takes a finger.",
+    "by": "ai-draft"
+  },
+  "reveal.continue": {
+    "text": "Continue",
+    "by": "ai-draft"
+  },
+  "reveal.skip": {
+    "text": "Skip",
+    "by": "ai-draft"
+  },
+  "explain.ge": {
+    "text": "{table} gives {hits} or more {noun} in {looks} about {say}.",
+    "by": "ai-draft"
+  },
+  "explain.le": {
+    "text": "{table} gives {hits} or fewer {noun} in {looks} about {say}.",
+    "by": "ai-draft"
+  },
+  "explain.blind": {
+    "text": "You stamped it without a look.",
+    "by": "ai-draft"
+  },
+  "say.oneIn": {
+    "text": "1 time in {n}",
+    "by": "ai-draft"
+  },
+  "say.tenths": {
+    "text": "{k} times in 10",
+    "by": "ai-draft"
+  },
+  "cut.finger": {
+    "text": "",
+    "by": "ai-draft"
+  },
+  "wick.out": {
+    "text": "The candle dies.",
+    "by": "ai-draft"
+  },
+  "pause.title": {
+    "text": "Paused",
+    "by": "ai-draft"
+  },
+  "pause.resume": {
+    "text": "Back to the table",
+    "by": "ai-draft"
+  },
+  "pause.liveOn": {
+    "text": "Live odds: on",
+    "by": "ai-draft"
+  },
+  "pause.liveOff": {
+    "text": "Live odds: off",
+    "by": "ai-draft"
+  },
+  "pause.liveNote": {
+    "text": "Shows, during a case, how often an honest table would give what you see.",
+    "by": "ai-draft"
+  },
+  "pause.newRun": {
+    "text": "Start a new debt",
+    "by": "ai-draft"
+  },
+  "pause.fullscreen": {
+    "text": "Fullscreen",
+    "by": "ai-draft"
   }
 }
