@@ -5,10 +5,14 @@
 const path = require('path');
 const { withPage } = require('../../../tools/smoke-lib.cjs');
 
-const out = (f) => path.join(__dirname, '..', 'out', f);
+// `--file <page>` runs the same checks on the one-file demo (demos/house-edge.html) opened from file://.
+const fileArg = process.argv.indexOf('--file');
+const file = fileArg >= 0 ? path.resolve(process.argv[fileArg + 1]) : null;
+const target = file ? { file } : { dir: path.join(__dirname, '..', 'dist') };
+const out = (f) => path.join(__dirname, '..', 'out', file ? f.replace('.png', '-demo.png') : f);
 
 withPage(
-  { dir: path.join(__dirname, '..', 'dist'), url: '/?test=1&seed=11', viewport: { width: 863, height: 360 }, screenshot: out('phone.png') },
+  { ...target, url: '/?test=1&seed=11', viewport: { width: 863, height: 360 }, screenshot: out('phone.png') },
   async (page, check) => {
     await page.waitForFunction(() => window.__test && window.__test.snapshot().mode === 'play', null, { timeout: 30000 });
     const cdp = await page.context().newCDPSession(page);
