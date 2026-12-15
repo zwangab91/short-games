@@ -25,15 +25,17 @@ function run(drop, mass, impact, reflector) {
     w.step(s.dt);
     if (i % 50 === 0) for (const d of w.depth) peak = Math.max(peak, d);
   }
-  return { runUp: w.highestWetBed(s.targetShore) - s.level, peak };
+  // how far up the bay the water got: the highest wet bed in the bay head
+  const bay = w.highestWetBed({ x0: 130, y0: 72, x1: 159, y1: 88 }) - s.level;
+  return { runUp: w.highestWetBed(s.targetShore) - s.level, bay, peak };
 }
 const t0 = Date.now();
-console.log('| drop | mass | impact | reflector | run-up (m) | peak depth (m) |');
+console.log('| drop | mass | impact | reflector | run-up (m) | bay head (m) | peak depth (m) |');
 const drops = process.argv[2] ? JSON.parse(process.argv[2]) : [[30, 80], [55, 80], [80, 80], [55, 40]];
 const combos = process.argv[3] ? JSON.parse(process.argv[3]) : [[0, 0], [s.mass.length - 1, s.impact.length - 1]];
 for (const drop of drops)
   for (const [m, i] of combos)
     for (const r of [0, 1, 2, 3]) {
       const res = run(drop, m, i, r);
-      console.log(`| ${drop} | ${s.mass[m]} | ${s.impact[i]} | ${r ? s.reflector.halfWidth[r - 1] : '-'} | ${res.runUp.toFixed(2)} | ${res.peak.toFixed(1)} |  ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+      console.log(`| ${drop} | ${s.mass[m]} | ${s.impact[i]} | ${r ? s.reflector.halfWidth[r - 1] : '-'} | ${res.runUp.toFixed(2)} | ${res.bay.toFixed(2)} | ${res.peak.toFixed(1)} |  ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     }

@@ -45,7 +45,16 @@ export function aimAllowed(s: StageDef, bed: ArrayLike<number>, x: number, y: nu
   const i = Math.round(x);
   const j = Math.round(y);
   if (i < 2 || j < 2 || i > s.nx - 3 || j > s.ny - 3) return false;
+  const z = s.aimZone;
+  if (z && (x < z.x0 || y < z.y0 || x > z.x1 || y > z.y1)) return false;
   return s.level - bed[j * s.nx + i]! >= s.aimMinDepth;
+}
+
+/** An aim point moved into the stage's aim zone (and off the edge of the grid). */
+export function clampAim(s: StageDef, x: number, y: number): [number, number] {
+  const z = s.aimZone ?? { x0: 2, y0: 2, x1: s.nx - 3, y1: s.ny - 3 };
+  const cl = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  return [cl(x, Math.max(2, z.x0), Math.min(s.nx - 3, z.x1)), cl(y, Math.max(2, z.y0), Math.min(s.ny - 3, z.y1))];
 }
 
 /** A hash of everything that changes the water of a stage: tuning tables record it and tests compare. */
@@ -55,7 +64,7 @@ export function stageHash(s: StageDef): number {
   // speeds) and the GPU's guardDepth are left out, so tuning them needs no new sweep.
   const physics = {
     nx: s.nx, ny: s.ny, cell: s.cell, level: s.level, dt: s.dt, friction: s.friction, wetDepth: s.wetDepth,
-    runSeconds: s.runSeconds, seed: s.seed, fixedDrop: s.fixedDrop, aimMinDepth: s.aimMinDepth,
+    runSeconds: s.runSeconds, seed: s.seed, fixedDrop: s.fixedDrop, aimMinDepth: s.aimMinDepth, aimZone: s.aimZone,
     targetShore: s.targetShore, flags: s.flags, mass: s.mass, impact: s.impact, reflector: s.reflector,
   };
   let h = hash32(JSON.stringify(physics));

@@ -4,7 +4,7 @@
      impact  add the splash          solve  run k solver steps this game step
      settled the last step has run: read the score (stats arrive a frame or two later and come
              back as the 'scored' action)                                                    */
-import { aimAllowed, runSteps, splashFor, type Levels, type Splash } from '../sim/setup';
+import { aimAllowed, clampAim, runSteps, splashFor, type Levels, type Splash } from '../sim/setup';
 import type { StageDef } from './stages';
 import type { RunResult } from './economy';
 
@@ -72,9 +72,11 @@ export function stepRun(
   const total = runSteps(stage);
   for (const a of actions) {
     switch (a.type) {
-      case 'aimAt':
-        if ((s.phase === 'aim' || s.phase === 'card') && canAim && aimAllowed(stage, bed, a.x, a.y)) s.drop = [a.x, a.y];
+      case 'aimAt': {
+        const [x, y] = clampAim(stage, a.x, a.y);
+        if ((s.phase === 'aim' || s.phase === 'card') && canAim && aimAllowed(stage, bed, x, y)) s.drop = [x, y];
         break;
+      }
       case 'drop':
         if (s.phase === 'aim') {
           if (!canAim) s.drop = [...stage.fixedDrop];

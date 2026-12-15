@@ -37,6 +37,12 @@ export interface StageDef {
   fixedDrop: [number, number];
   /** With Aim, a drop may land where the still water is at least this deep, m. */
   aimMinDepth: number;
+  /**
+   * With Aim, drops land inside this box (cells, inclusive); a click outside it moves the marker to
+   * its edge. Keeps big drops out in the deep water, where the shape of the shore and the
+   * reflector matter, instead of on the beach. Absent: the whole stage.
+   */
+  aimZone?: { x0: number; y0: number; x1: number; y1: number };
   /** Cells that count for the run-up: the target shore, inclusive bounds. */
   targetShore: { x0: number; y0: number; x1: number; y1: number };
   /** Flags in the order they pay. The last one is the finish post. */
@@ -109,13 +115,16 @@ export const LAKE: StageDef = {
   cell: 3,
   level: 0,
   dt: 0.04,
-  guardDepth: 60,
+  // the sweep's tallest mound reaches 65 m of water; CFL stays at 0.5 up to 71 m
+  guardDepth: 70,
   friction: 0.02,
   wetDepth: 0.06,
   runSeconds: 44,
   seed: 2,
   fixedDrop: [40, 80],
   aimMinDepth: 8,
+  // the buoy line: drops stay 14 cells (42 m) or more off the foot of the beach
+  aimZone: { x0: 2, y0: 2, x1: 86, y1: 157 },
   targetShore: { x0: 100, y0: 24, x1: 159, y1: 135 },
   flags: [
     { id: 'flag1', x: 130, y: 40 },
@@ -126,7 +135,7 @@ export const LAKE: StageDef = {
   impact: [8, 6.5, 5],
   displayStep: 0.1,
   beachStep: 45 / 59,
-  aimGrid: { xs: [60, 96, 12], ys: [32, 128, 16] },
+  aimGrid: { xs: [56, 86, 10], ys: [32, 128, 16] },
   speeds: [
     { until: 4, x: 1 },
     { until: 14, x: 2.5 },
