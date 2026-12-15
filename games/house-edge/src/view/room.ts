@@ -339,7 +339,7 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
   }
 
   function setRenderScale(s: number): void {
-    screen.setMaxHeight(Math.max(120, Math.round(INTERNAL_HEIGHT * s)));
+    screen.setRenderScale(s);
   }
 
   function resize(): void {

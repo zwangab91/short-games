@@ -1,15 +1,15 @@
-/* The screen: the kit's createLowRes sizes the canvas's drawing buffer to a fixed internal height and
-   lets the browser upscale it unfiltered. House Edge adds its own pass on top: the scene is drawn into
-   a render target of that size, then copied to the canvas with an ordered dither (31 levels a channel)
-   and a vignette, so candlelight bands into visible steps (spec section 7). */
+/* The screen: the kit's createLowRes draws at a fixed internal height (lowered by the Resolution
+   setting, never more lines than the window has) and lets the browser upscale it unfiltered. House
+   Edge's own post pass, through the kit's `post` hook: an ordered dither (31 levels a channel) and a
+   vignette, so candlelight bands into visible steps (spec section 7). */
 import * as THREE from 'three';
 import { createLowRes } from '@short/kit';
 
 export interface Screen {
   /** The canvas's CSS size; call on every resize. */
   setSize(width: number, height: number): void;
-  /** Largest internal height in pixels (540 at render scale 1). Never more than the display has. */
-  setMaxHeight(h: number): void;
+  /** The Resolution setting (1, 0.75, 0.5). */
+  setRenderScale(s: number): void;
   render(scene: THREE.Scene, camera: THREE.Camera): void;
   /** Internal size in pixels. */
   readonly width: number;
@@ -43,8 +43,7 @@ void main() {
 `;
 
 export function createScreen(renderer: THREE.WebGLRenderer, internalHeight: number): Screen {
-  const low = createLowRes(renderer, internalHeight);
-  const target = new THREE.WebGLRenderTarget(16, 16, {
+  const target = new THREE.WebGLRenderTarget(1, 1, {
     minFilter: THREE.NearestFilter,
     magFilter: THREE.NearestFilter,
     depthBuffer: true,
@@ -62,32 +61,11 @@ export function createScreen(renderer: THREE.WebGLRenderer, internalHeight: numb
   const post = new THREE.Scene();
   post.add(quad);
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  let maxH = internalHeight;
-  let cssW = 1;
-  let cssH = 1;
-  const apply = () => {
-    // never more lines than the display has: a small window would otherwise drop rows of the dither
-    const devH = Math.round(cssH * Math.max(1, globalThis.devicePixelRatio || 1));
-    low.setInternalHeight(Math.max(1, Math.min(maxH, devH)));
-    low.setSize(cssW, cssH);
-    target.setSize(low.width, low.height);
-  };
+  const low = createLowRes(renderer, internalHeight, { post: { target, draw: () => renderer.render(post, cam) } });
   return {
-    setSize(width, height) {
-      cssW = Math.max(1, width);
-      cssH = Math.max(1, height);
-      apply();
-    },
-    setMaxHeight(h) {
-      maxH = Math.max(1, Math.round(h));
-      apply();
-    },
-    render(scene, camera) {
-      renderer.setRenderTarget(target);
-      renderer.render(scene, camera);
-      renderer.setRenderTarget(null);
-      low.render(post, cam);
-    },
+    setSize: (w, h) => low.setSize(w, h),
+    setRenderScale: (sc) => low.setRenderScale(sc),
+    render: (scene, camera) => low.render(scene, camera),
     get width() {
       return low.width;
     },
