@@ -195,7 +195,7 @@ export class WaterSim {
 
 // water/src/render.ts: materials that draw from the state textures. Meshes are in metres: cell (i, j) at world (i * cell, height, j * cell), y up.
 export function createWaterSurface(sim: WaterSim, opts?: { color?: number; foam?: boolean;
-  shallowColor?: number; depthScale?: number; sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 } }): THREE.Mesh;   // (added options)
+  shallowColor?: number; depthScale?: number; normalScale?: number; sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 } }): THREE.Mesh;   // (added options)
 export function createTerrain(sim: WaterSim, opts?: { palette?: number[]; showHighWater?: boolean;
   rock?: number; range?: [number, number]; wetDarkness?: number; sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 };
   marks?: TerrainMark[] }): THREE.Mesh;

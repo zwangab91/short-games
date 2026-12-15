@@ -280,6 +280,13 @@ const hook = {
   reference: tuning.reference,
   physicsHash: tuning.hash,
   stats: () => sim.statsNow(stage.targetShore),
+  /** Move the camera (metres) for screenshots; returns where it is. */
+  camera(pos?: [number, number, number], target?: [number, number, number]): number[] {
+    if (pos) view.camera.position.set(...pos);
+    if (target) view.camera.lookAt(...target);
+    draw();
+    return view.camera.position.toArray();
+  },
   pixel(x: number, y: number): number[] {
     renderer.render(view.scene, view.camera);
     const gl = renderer.getContext();

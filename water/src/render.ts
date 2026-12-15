@@ -48,7 +48,7 @@ vec3 skyColour(vec3 r){ return mix(horizon, zenith, pow(clamp(r.y, 0., 1.), 0.6)
 /* ------------------------------------------------------------------ water */
 
 const WATER_VS = /* glsl */ `
-uniform sampler2D S, T; uniform float L, wet; uniform ivec2 N;
+uniform sampler2D S, T; uniform float L, wet, normalScale; uniform ivec2 N;
 out vec3 vWorld; out vec3 vNormal; out float vDepth; out float vWet; out float vFoam;
 ${CELL_OF}
 float surf(ivec2 c, float fallback){
@@ -72,7 +72,7 @@ void main(){
   float hl = surf(c - ivec2(1, 0), h), hr = surf(c + ivec2(1, 0), h);
   float hd = surf(c - ivec2(0, 1), h), hu = surf(c + ivec2(0, 1), h);
   vec2 grad = vec2(hr - hl, hu - hd) / (2. * L);
-  vNormal = normalize(vec3(-grad.x, 1., -grad.y));
+  vNormal = normalize(vec3(-grad.x * normalScale, 1., -grad.y * normalScale));
   // foam: steep surface, or water moving faster than its own wave speed (Froude number above 1)
   float speed = isWet ? length(s.gb) / (d * L) : 0.;
   float froude = isWet ? speed / sqrt(9.81 * d) : 0.;
@@ -111,6 +111,8 @@ export interface WaterSurfaceOptions {
   foam?: boolean;
   /** Depth (m) over which the colour turns from shallow to deep. Default 10 cells. About a third of the still depth looks right. */
   depthScale?: number;
+  /** Steepens the surface's slopes for shading only (heights and the shoreline stay true), so that small waves read. Default 1. */
+  normalScale?: number;
   sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 };
 }
 
@@ -126,6 +128,7 @@ export function createWaterSurface(sim: WaterSim, opts: WaterSurfaceOptions = {}
       L: { value: sim.cell },
       N: { value: new THREE.Vector2(sim.nx, sim.ny) },
       wet: { value: sim.wetDepth },
+      normalScale: { value: opts.normalScale ?? 1 },
       deepColour: { value: srgb(opts.color ?? 0x1f5f8b) },
       shallowColour: { value: srgb(opts.shallowColor ?? 0x5fc4c9) },
       foamColour: { value: srgb(0xf4f7f6) },

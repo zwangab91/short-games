@@ -46,7 +46,7 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
     rock: 0x8f887a,
     wetDarkness: 0.6,
   });
-  const water = createWaterSurface(sim, { color: 0x1f6f94, shallowColor: 0x6fd0c8, depthScale: 0.35 });
+  const water = createWaterSurface(sim, { color: 0x1f6f94, shallowColor: 0x6fd0c8, depthScale: 0.35, normalScale: 4 });
   scene.add(terrain, water);
   scene.add(new THREE.HemisphereLight(0xeaf4ff, 0x6b6450, 1.6));
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
@@ -97,8 +97,9 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
   const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 120);
   const cx = (stage.nx - 1) * L;
   const cz = (stage.ny - 1) * L;
-  camera.position.set(-2.6, 9.4, cz * 0.5 - 6.2);
-  camera.lookAt(cx * 0.62, -0.6, cz * 0.53);
+  // from above the north-west corner: the drop point near, the beach and the post far, the whole pond in frame
+  camera.position.set(-0.41 * cx, 13, -0.4 * cz);
+  camera.lookAt(0.54 * cx, -1.3, 0.54 * cz);
 
   const raycaster = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -stage.level);

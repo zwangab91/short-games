@@ -1,17 +1,18 @@
 /* Big Wave smoke test: opens the built game in headless Chromium (software WebGL), checks one run
    against the tuning sweep (the CPU solver on the same pond), drives every input path once, then
    lets a scripted player finish the pond the way the sweep's scripted buyer did.
-   Screenshots: out/aim.png, out/wave.png, out/card.png, out/shop.png, out/smoke.png (stage done).
+   Screenshots: out/aim.png, out/wave.png, out/card.png, out/shop.png, out/smoke.png (stage done),
+   out/post.png (the wetted post, close).
    Times reported are game time (steps / 60), never headless frame times. */
 const path = require('path');
-const { withPage } = require('../../../tools/smoke-lib.cjs');
+const { withPage, fakeGamepad } = require('../../../tools/smoke-lib.cjs');
 
 const out = (f) => path.join(__dirname, '..', 'out', f);
 const physics = require('../content/tuning/pond.physics.json');
 const tuning = require('../content/tuning/pond.json');
 
 withPage(
-  { dir: path.join(__dirname, '..', 'dist'), url: '/?test=1&seed=7&fresh=1', viewport: { width: 1280, height: 800 }, screenshot: out('smoke.png') },
+  { dir: path.join(__dirname, '..', 'dist'), url: '/?test=1&seed=7&fresh=1', viewport: { width: 1280, height: 800 }, before: fakeGamepad, screenshot: out('post.png') },
   async (page, check) => {
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
     const T = (fn, arg) => page.evaluate(fn, arg);
@@ -70,11 +71,29 @@ withPage(
     await page.keyboard.down('KeyS');
     await T(() => window.__test.advance(1));
     await page.keyboard.up('KeyS');
+    await T(() => window.__test.advance(1));
     check((await T(() => window.__test.snapshot().shopOpen)) === true, 'S opens the shop');
     await page.screenshot({ path: out('shop.png') });
     await page.keyboard.down('KeyS');
     await T(() => window.__test.advance(1));
     await page.keyboard.up('KeyS');
+    await T(() => window.__test.advance(1));
+    check((await T(() => window.__test.snapshot().shopOpen)) === false, 'S again closes it');
+
+    // ---- run 3, from a gamepad: A for "again", A to drop ----
+    const pad = async (b) => {
+      await T((n) => window.__pad.press(n), b);
+      await T(() => window.__test.advance(1));
+      await T((n) => window.__pad.release(n), b);
+      await T(() => window.__test.advance(1));
+    };
+    await pad('a');
+    check((await T(() => window.__test.snapshot().phase)) === 'aim', 'pad A on the score card starts the next run');
+    const padPrompt = await page.textContent('.bw-prompt');
+    await pad('a');
+    check(/^A:/.test(padPrompt || ''), `the prompt switches to the pad's buttons ("${padPrompt}")`);
+    check((await T(() => window.__test.snapshot().phase)) === 'falling', 'pad A drops');
+    await T(() => window.__test.finishRun());
 
     // ---- reload: the save keeps the spray and nothing re-rolls ----
     const sprayBefore = (await T(() => window.__test.snapshot())).progress.spray;
@@ -82,7 +101,7 @@ withPage(
     await page.goto(page.url().replace('&fresh=1', ''));
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
     const back = await T(() => window.__test.snapshot());
-    check(back.progress.spray === sprayBefore && back.progress.runs === 2, `a reload keeps the saved spray (${back.progress.spray}) and run count`);
+    check(back.progress.spray === sprayBefore && back.progress.runs === 3, `a reload keeps the saved spray (${back.progress.spray}) and run count`);
     await page.goto(page.url().includes('fresh') ? page.url() : page.url() + '&fresh=1');
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
 
@@ -130,5 +149,9 @@ withPage(
     await T(() => window.__test.advance(1));
     const done = await T(() => window.__test.snapshot());
     check(done.progress.finished, 'the stage is marked finished in the save');
+    await page.screenshot({ path: out('smoke.png') });
+    // a close look at the head of the cove: the post and the second flag, both gold once wet
+    await T(() => window.__test.ui({ type: 'continue' }));
+    await T(() => window.__test.camera([10.6, 2.6, 4.2], [14.2, 0.3, 7.6]));
   },
 );
