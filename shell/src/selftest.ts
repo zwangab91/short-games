@@ -67,6 +67,7 @@ export async function runSelfTest(o: { win: BrowserWindow; dir: string; kv: File
     const menu = await js<{ open: boolean; items: { id: string }[] }>('window.__test.menu()');
     check(menu.open, 'Escape opens the pause menu');
     check(menu.items.some((r) => r.id === 'quit'), `the menu offers Quit in the desktop build (${menu.items.map((r) => r.id).join(', ')})`);
+    check(menu.items[1]?.id === 'extra-0', 'the template adds its Store page row in the desktop build');
     await js('document.querySelector(".short-pause [data-id=textScale]").click()');
     await sleep(300); // the settings save is debounced
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
@@ -104,6 +105,14 @@ export async function runSelfTest(o: { win: BrowserWindow; dir: string; kv: File
     await sleep(500);
     const f11off = [win.isFullScreen(), await js<boolean>('window.__test.settings().fullscreen')];
     check(f11[0] === true && f11[1] === true && f11off[0] === false && f11off[1] === false, `F11 toggles fullscreen and the setting follows (on ${f11}, off ${f11off})`);
+
+    // Losing focus (Alt+Tab) pauses the game in the desktop build.
+    await js('window.dispatchEvent(new Event("blur")), true');
+    await sleep(200);
+    check((await js<{ open: boolean }>('window.__test.menu()')).open, 'losing window focus opens the pause menu');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+    await sleep(200);
 
     // Fullscreen through the bridge (a window manager is needed for it to take effect).
     await js('window.shortShell.setFullscreen(true)');

@@ -10,7 +10,8 @@ import type { Translate } from '../strings';
  * setting grows it.
  *
  * Opens on Escape, on the pad's Start button, on the round pause button in the top-right corner (the
- * way in on a phone), when the Steam overlay opens, and when the page is hidden. Fully usable with a
+ * way in on a phone), when the Steam overlay opens, when the page is hidden, and in the desktop build
+ * when the window loses focus (Alt+Tab). Fully usable with a
  * mouse alone, a finger alone, a keyboard alone or a gamepad alone (d-pad or left stick to move, A to
  * choose, left and right to change a value, B or Start to resume).
  *
@@ -35,7 +36,7 @@ export interface PauseMenuOptions {
   input?: Input<string>;
   /** Show the round pause button. Default true. Without it, touch players have no way in. */
   button?: boolean;
-  /** Open when the page is hidden (tab switch, phone locked). Default true. */
+  /** Open when the page is hidden (tab switch, phone locked) or, in the desktop shell, the window loses focus. Default true. */
   pauseOnHide?: boolean;
   /** Gamepad source. Default navigator.getGamepads(). */
   getGamepads?: () => readonly (Gamepad | null)[];
@@ -333,6 +334,12 @@ export function mountPauseMenu(opts: PauseMenuOptions): PauseMenu {
     if (doc.visibilityState === 'hidden' && opts.pauseOnHide !== false) menu.open();
   };
   doc.addEventListener('visibilitychange', onHide);
+  // A desktop window can lose focus without being hidden (Alt+Tab over a fullscreen game). In a browser
+  // a click into the address bar or devtools would do the same, so there only hiding counts.
+  const onBlur = () => {
+    if (opts.pauseOnHide !== false) menu.open();
+  };
+  if (!inBrowser) win.addEventListener('blur', onBlur);
   platform.onOverlay((open) => {
     if (open) menu.open();
   });
@@ -392,6 +399,7 @@ export function mountPauseMenu(opts: PauseMenuOptions): PauseMenu {
       win.removeEventListener('keydown', onKey, true);
       win.removeEventListener('keyup', onKey, true);
       doc.removeEventListener('visibilitychange', onHide);
+      win.removeEventListener('blur', onBlur);
       doc.removeEventListener('fullscreenchange', onFullscreenChange);
       overlay.remove();
       pauseButton.remove();

@@ -137,6 +137,9 @@ const menu = mountPauseMenu({
   audio,
   input,
   button: !reel,
+  // Store page: the Steam overlay in the desktop build, else the browser. Shown here in the desktop build
+  // only, so the hardware check can try it; a game puts its store link where its spec says.
+  extra: platform.desktop ? [{ label: t('menu.store'), action: () => platform.openStorePage() }] : [],
   onPause: (p) => {
     paused = p;
   },

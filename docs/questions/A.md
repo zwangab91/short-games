@@ -4,13 +4,11 @@
 
 Each question has the default taken tonight and what changes if you answer differently.
 
-1. **A2, the Electron shell, waits for the end of the sprint.** The kickoff says to leave it until A1 is
-   merged, which it now is; `docs/demo-sprint.md` says the shell is not in the sprint and that no
-   dependencies are added tonight. Electron, electron-builder and the Steam binding would enter the shared
-   `package-lock.json`, and every session's `npm ci` and every CI run would download Electron (around
-   100 MB) while ten sessions are merging. Default: A2 starts when you end the sprint; tonight Session A
-   keeps the kit, the template, the tools and CI working for the other sessions. Changes: say "start A2"
-   and it starts at once in `shell/`, kept out of the other sessions' installs as far as npm allows.
+1. **A2, the Electron shell: answered "start A2 now".** Built in `shell/` as its own package with its own
+   lockfile, outside the root workspaces, so no session's `npm ci` and no `check` run downloads Electron;
+   only the separate `desktop` CI workflow does, and only when the shell, the kit or the template change.
+   What it needs from you now is `docs/hardware-checklist.md` (about an hour: Steam, overlay, gamepad,
+   Deck, two phones). No new question.
 
 ## For Session B, Session C and every slice session (D to J)
 
