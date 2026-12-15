@@ -3,26 +3,36 @@ import {
   createAudio,
   createInput,
   createLoop,
+  createLowRes,
+  createReelPlayer,
   createSettings,
   createStrings,
   getPlatform,
   kitStrings,
   makeRng,
   mountPauseMenu,
+  selectReel,
   type AudioStats,
   type InputLog,
+  type ReelInfo,
   type Settings,
   type StringTable,
 } from '@short/kit';
 import table from '../content/strings.en.json';
 import { newGame, update, type Actions, type GameState } from './game';
+import { REELS } from './reels';
 
 /* URL switches every game supports:
-     ?seed=123   fixed seed (otherwise picked at start-up)
-     ?test=1     do not start the frame loop; a test drives the game through window.__test   */
+     ?seed=123      fixed seed (otherwise picked at start-up)
+     ?test=1        do not start the frame loop; a test drives the game through window.__test
+     ?reel=<name>   play a reel from src/reels.ts (with test=1: frame by frame for tools/reel.cjs)
+   And one this template adds to show the low-resolution look:
+     ?lowres=240    draw the scene 240 pixels high and scale it up unfiltered (createLowRes)          */
 const params = new URLSearchParams(location.search);
-const seed = params.has('seed') ? Number(params.get('seed')) >>> 0 : (Date.now() & 0x7fffffff) >>> 0;
+const reel = selectReel(REELS, location.search);
+const seed = reel ? reel.reel.seed : params.has('seed') ? Number(params.get('seed')) >>> 0 : (Date.now() & 0x7fffffff) >>> 0;
 const testMode = params.has('test');
+const lowResHeight = Number(params.get('lowres')) || 0;
 const HZ = 60;
 
 const platform = getPlatform({ game: 'template' });
@@ -60,6 +70,8 @@ const audio = createAudio();
 audio.define('blip', 0.12, (t) => 0.4 * Math.sin(2 * Math.PI * 660 * t) * Math.exp(-t * 30));
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+// A game with a low-resolution look draws through this instead of renderer.render (House Edge: 270 lines).
+const low = lowResHeight ? createLowRes(renderer, lowResHeight) : null;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b0b0d);
 const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 50);
@@ -74,9 +86,12 @@ scene.add(key);
 function resize(): void {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  // The player's render-scale setting: fewer pixels on weak hardware.
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * settings.get().renderScale);
-  renderer.setSize(w, h, false);
+  if (low) low.setSize(w, h); // a low-res game ignores the render-scale setting
+  else {
+    // The player's render-scale setting: fewer pixels on weak hardware.
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * settings.get().renderScale);
+    renderer.setSize(w, h, false);
+  }
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -88,7 +103,8 @@ const prompt = document.querySelector<HTMLDivElement>('#prompt')!;
 function draw(): void {
   cube.rotation.y = state.angle;
   cube.rotation.z = -state.tilt;
-  renderer.render(scene, camera);
+  if (low) low.render(scene, camera);
+  else renderer.render(scene, camera);
   hud.textContent = t('hud.line', { step: state.step, where: platform.kind });
   prompt.textContent = t('hud.prompt.' + input.device);
 }
@@ -103,6 +119,7 @@ const menu = mountPauseMenu({
   platform,
   audio,
   input,
+  button: !reel,
   onPause: (p) => {
     paused = p;
   },
@@ -117,6 +134,13 @@ function step(dt: number): void {
 }
 
 const loop = createLoop(step, draw, { hz: HZ });
+
+/* A reel replays its input from the first step and hides the HUD unless it asks for it. */
+const player = reel ? createReelPlayer({ name: reel.name, reel: reel.reel, hz: HZ, advance: (n) => loop.advance(n), draw }) : null;
+if (reel) {
+  if (reel.reel.input) input.play(reel.reel.input);
+  if (!reel.reel.hud) for (const el of [hud, prompt]) el.style.display = 'none';
+}
 
 /* The test hook every game exposes. Keep it small and serialisable. */
 const hook = {
@@ -156,6 +180,14 @@ const hook = {
   },
   play(log: InputLog): void {
     input.play(log);
+  },
+  /** Reel mode (?reel=<name>&test=1): advance to capture frame i, draw it, resolve once it is on screen. */
+  frame(i: number): Promise<void> {
+    if (!player) throw new Error('not in reel mode: open with ?reel=<name>&test=1');
+    return player.frame(i);
+  },
+  reel(): ReelInfo | null {
+    return player ? player.info : null;
   },
   /** RGBA of one canvas pixel, measured from the bottom-left corner in canvas pixels. */
   pixel(x: number, y: number): number[] {

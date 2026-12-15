@@ -221,6 +221,14 @@ Notes for A1:
   the only way in on a phone), `pauseOnHide`, `getGamepads`; the handle adds `describe()` and `dispose()`.
   While open it swallows key events so the game never sees them. In a browser the fullscreen row follows the
   document's real state and is left out where the browser has no fullscreen (iPhone).
+- **Low-res render as built**: `createLowRes` matches the interface above and its handle adds `width`,
+  `height` (internal pixels) and `setInternalHeight(h)`; kit also exports `lowResWidth(h, w, h)`. It sets the
+  renderer's pixel ratio to 1 and its drawing buffer to the internal size (width follows the window's shape),
+  never touches the canvas's CSS size, and sets `image-rendering: pixelated` on the canvas, so the browser does
+  the unfiltered upscale for free. The canvas must be sized by CSS. A low-res game ignores the renderScale
+  setting (the template shows how: `?lowres=240`). `three` is an optional peer dependency of the kit and only
+  its types are imported, so the kit has no runtime dependency on it.
+- **Reels as built**: see section 7.
 
 - Input is polled per step so that a recording replays exactly. `held()` is what House Edge's
   hold-to-watch and hold-to-stamp use.
@@ -342,10 +350,24 @@ Trailers, GIFs and store screenshots come from the game itself.
   actions, a length, a resolution, and whether the HUD shows.
 - With `?reel=<name>` the game plays it at the fixed step. `window.__test.frame(i)` advances to
   frame `i` and resolves when it has been drawn.
-- `tools/reel.cjs` (to write) drives that through Playwright and saves numbered PNGs to
+- `tools/reel.cjs` drives that through Playwright and saves numbered PNGs to
   `games/<name>/out/reel/<name>/`. In the container this is slow (software rendering) but exact,
   and good enough to check composition. Footage for the store is captured on the owner's machine,
   from the same reel, with a screen recorder.
+- **As built (15 Dec 2026)**: kit exports `type Reel { seed, frames, fps? (30), width? (1280), height? (720),
+  hud? (false), input?: InputLog, start?: string }`, `selectReel(reels, location.search)` (the reel named by
+  `?reel=`, or null; throws on an unknown name), and `createReelPlayer({ name, reel, hz, advance, draw })`
+  whose `frame(i)` runs `round(i * hz / fps)` steps in total, draws, and resolves after two animation frames.
+  Frames only go forward (reload to start again). `makeInputLog(actions, stepSeconds, steps, (i) => ({ down,
+  pointer, axes }))` writes a scripted `InputLog` that `input.play()` replays exactly like a recording; a
+  recording from `window.__test.stop()` can be pasted in as JSON instead. `start` is free text the game
+  interprets (a save point by name). The game hides its HUD unless `hud`, hides the pause button, and uses
+  the reel's seed whatever `?seed` says. Template: `games/_template/src/reels.ts` and the `?reel` lines in
+  `main.ts`; `npm run reel -w games/_template -- spin`.
+- `node tools/reel.cjs <game> <reel> [--from N] [--to N] [--every K] [--build]` loads the page at the reel's
+  size (it reloads after reading the size, so a resize never clears a frame already drawn), then saves
+  `00000.png` onwards. The template's 60-frame reel takes about 3 seconds here. Turn PNGs into a clip on
+  the owner's machine with `ffmpeg -framerate 30 -i %05d.png -pix_fmt yuv420p reel.mp4`.
 - Second Guess has an in-page reel maker (`src/ui.js`, from line 586) worth reading for ideas.
 
 ## 8. Testing
