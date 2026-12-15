@@ -71,7 +71,7 @@ template; replace the cube). No design-check script: every number is House Edge'
 
 **Depends on Session B.** Start when `reports/B.md` says B1 is on main. Import the rules as
 `@short/house-edge/rules` (the dependency is already declared). Never copy them: if you need
-something they do not export, ask Session B in `qa/inbox.md`.
+something they do not export, ask Session B in your questions file ("For Session B").
 
 The slice tests one idea before any networking exists: when House Edge's evidence is split across
 three people, do they argue?
