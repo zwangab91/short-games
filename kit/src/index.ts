@@ -20,3 +20,19 @@ export {
   type AxisName,
 } from './input';
 export { createAudio, pickAudioUrl, BUSES, type Audio, type AudioOptions, type AudioStats, type Bus, type PlayOptions, type Voice } from './audio';
+export {
+  createSettings,
+  applySettings,
+  cleanSettings,
+  defaultSettings,
+  volumeCurve,
+  RENDER_SCALES,
+  TEXT_SCALES,
+  type Settings,
+  type SettingsStore,
+} from './settings';
+export { mountPauseMenu, type PauseMenu, type PauseMenuOptions } from './ui/pause';
+export { kitStrings } from './kit-strings';
+export { createLowRes, lowResHeight, lowResWidth, type LowRes, type LowResOptions, type LowResPost } from './render';
+export { selectReel, createReelPlayer, type Reel, type ReelInfo, type ReelPlayer } from './reel';
+export { makeInputLog, type ScriptedStep } from './input';

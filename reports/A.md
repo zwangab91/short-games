@@ -121,3 +121,152 @@ extension (`x.ogg`, `x.m4a`) together.
 
 **Not verified:** that anything sounds right (nobody listened), Safari and iOS unlock behaviour, `.m4a`
 decoding, latency on real hardware, sound in Electron.
+
+## A1, part 3 — settings and the pause menu (15 Dec 2026)
+
+**On main:** `createSettings`, `applySettings` and `mountPauseMenu` from `@short/kit`, the menu's text in
+`kit/content/strings.en.json` (keys `kit.*`, `ai-draft`, now checked by `npm run provenance` as "kit"), and
+`input.suppress()`. The template mounts the menu.
+
+Switching from a stand-in (or adding a menu for the first time):
+
+```ts
+import { createSettings, createStrings, kitStrings, mountPauseMenu } from '@short/kit';
+const t = createStrings({ ...kitStrings, ...(table as StringTable) }, onMissing); // the menu's labels come from t
+const settings = await createSettings(platform, '<game>');                        // saved per game; top-level await is fine
+let paused = false;
+const menu = mountPauseMenu({ root: document.body, t, settings, platform, audio, input,
+  onPause: (p) => { paused = p; } });            // your fixed-step update returns early while paused; keep rendering
+settings.onChange(resize);                        // and use settings.get().renderScale in your pixel ratio / createLowRes
+```
+
+- Opens on Escape, the pad's Start, a round pause button top-right (the way in on a phone; `button: false` hides
+  it if your HUD has its own, then call `menu.open()` from it), the Steam overlay, and the page being hidden.
+- Mouse, finger, keyboard (arrows, Enter, Escape) and gamepad (d-pad or stick, A, B/Start, left/right to change
+  a value) each work alone.
+- Pass `audio` and `input`: sound is suspended while open and the volumes are applied; on resume, whatever is
+  still held (the A or the tap that chose Resume) is ignored until released.
+- `extra: [{ label: t('…'), action() {} }]` adds your own rows under Resume (e.g. "Restart night").
+- Settings: `master`, `sfx`, `music`, `fullscreen`, `renderScale` (1, 0.75, 0.5), `textScale` (1, 1.25, 1.5:
+  root font size, so HUDs written in `rem` grow), `reduceFlashing` (read `settings.get().reduceFlashing` for
+  anything you flash), `language`.
+- Override any menu line by putting the same `kit.*` key in your game's table.
+- For smoke tests expose `menu: () => menu.describe()` and `settings: () => settings.get()`; see `desktopMenu`
+  and `phoneMenu` in `games/_template/test/smoke.cjs`.
+
+**Verified here:** settings unit tests (defaults in the platform language, saved and reloaded per game, cleaning
+of bad values, a corrupted save) and a `suppress()` test. In headless Chromium, desktop: Escape opens the menu
+with Resume focused; the rules stop and sound is suspended while it is open; clicking the Volume slider sets it
+and the master gain follows the squared curve; Resolution 75% shrinks the canvas to 960 px; Text size 125% sets
+the root font size; Fullscreen enters real fullscreen and the row shows it; Reduce flashing marks `<html>`;
+arrow keys move the focus; Resume by click resumes with no stray input; the simulated pad alone opens (Start),
+moves (d-pad), raises the volume (right), resumes (A on Resume, and that A never reaches the game; a fresh A
+does) and closes (B); settings survive a reload. Emulated Pixel 7: the pause button is 44 px, a tap opens the
+menu, a tap on Resume closes it without reaching the game; on a short landscape screen the menu switches to
+two columns and fits without scrolling (screenshot checked). The same desktop checks pass on the `file://` demo.
+
+**Not verified:** a real gamepad, Safari and iPhone, the Steam overlay opening it (needs the shell), how the
+menu reads with the owner's own wording.
+
+## A1 part 4: low-resolution render helper and reels (15 Dec 2026)
+
+Now on main in `@short/kit`:
+
+- `createLowRes(renderer, internalHeight)`: draws the scene at a fixed internal height (width follows the
+  window's shape) and lets the browser scale it up unfiltered. Handle: `setSize(w, h)`, `render(scene, camera)`,
+  `width`, `height`, `setInternalHeight(h)`. Also `lowResWidth(h, w, h)`. `three` is now an optional peer
+  dependency of the kit (types only).
+- Reels: `type Reel`, `selectReel(reels, location.search)`, `createReelPlayer(...)`, `type ReelInfo`, and
+  `makeInputLog(actions, stepSeconds, steps, fn)` for scripted input (`type ScriptedStep`).
+- `tools/reel.cjs`: `node tools/reel.cjs <game> <reel> [--from N] [--to N] [--every K] [--build]` saves
+  `games/<game>/out/reel/<reel>/00000.png` onwards. `tools/smoke-lib.cjs` also exports `serve`, `loadPlaywright`
+  and `GL_ARGS`.
+
+Switching from a stand-in low-res pass (render target + fullscreen quad, or your own setSize):
+
+```ts
+import { createLowRes } from '@short/kit';
+const low = createLowRes(renderer, 270);           // House Edge: 270 lines
+function resize() {                                // the canvas is sized by CSS (100vw x 100vh)
+  low.setSize(innerWidth, innerHeight);            // instead of renderer.setPixelRatio / setSize
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+}
+function draw() { low.render(scene, camera); }     // instead of renderer.render(...)
+```
+
+Delete the stand-in's render target and quad. HUD and menus stay DOM, so they stay sharp. A low-res game
+ignores the renderScale setting (do not multiply it in).
+
+Adding reels (copy `games/_template/src/reels.ts` and the `?reel` lines of `games/_template/src/main.ts`):
+
+```ts
+import { createReelPlayer, makeInputLog, selectReel, type Reel } from '@short/kit';
+export const REELS: Record<string, Reel> = {
+  intro: { seed: 7, frames: 150, fps: 30, width: 1280, height: 720, hud: false,
+    input: makeInputLog(['stamp'], 1 / 60, 300, (i) => ({ down: i >= 60 && i < 120 ? ['stamp'] : [] })) },
+};
+const reel = selectReel(REELS, location.search);   // before the seed: a reel's seed wins over ?seed
+const seed = reel ? reel.reel.seed : /* ?seed or the clock, as before */;
+// after createLoop:
+const player = reel ? createReelPlayer({ name: reel.name, reel: reel.reel, hz: HZ, advance: (n) => loop.advance(n), draw }) : null;
+if (reel?.reel.input) input.play(reel.reel.input); // replayed exactly like a recording
+// hide your HUD unless reel.reel.hud; pass `button: !reel` to mountPauseMenu
+// window.__test: frame: (i) => player!.frame(i), reel: () => player?.info ?? null
+```
+
+Instead of `makeInputLog` you can record: `__test.record()`, play, `__test.stop()`, and paste the JSON in as
+`input`. `start: 'night2'` is free text your game reads to begin somewhere other than the start. Then
+`node tools/reel.cjs <game> intro --build`.
+
+**Verified here:** unit tests for `selectReel`, the player's step arithmetic and forward-only rule, a scripted
+log replaying exactly, and `createLowRes` sizes. In headless Chromium: `?lowres=240` gives a 427x240 drawing
+buffer on a 1280x720 window, `image-rendering: pixelated`, the cube drawn, and changing Resolution in the menu
+leaves the 240 lines alone (screenshot checked: chunky edges, sharp HUD). `?reel=spin&test=1` takes the reel's
+seed over `?seed=3`, hides HUD and pause button, frame 35 is step 70 with the scripted press and lean, frame 59
+is step 118 with the angle exactly as the script implies, and an earlier frame is refused. `tools/reel.cjs`
+wrote the 60 frames in 3 s; frames 0, 20, 35 and 59 checked by eye and identical across two runs.
+
+**Not verified:** speed of the low-res pass on a real integrated GPU (it is fewer pixels, so it should only
+help), and real-time reel playback (`?reel=<name>` without `test=1`) under a screen recorder on the owner's
+machine.
+
+## A1 part 4b: createLowRes takes the render scale and a post pass (15 Dec 2026)
+
+Built from House Edge's stand-in, so it can switch without losing anything:
+
+- `low.setRenderScale(s)`: the menu's Resolution setting now lowers the internal height (540 lines: 405 at 75%,
+  270 at 50%; never below 120). **This replaces part 4's advice to ignore renderScale in a low-res game.**
+  In `resize()`: `low.setRenderScale(settings.get().renderScale); low.setSize(innerWidth, innerHeight);`
+- It never draws more lines than the canvas has CSS pixels (as the stand-in did).
+- `low.size` is `{ width, height }`, as in the stand-in; `low.width` / `low.height` still work.
+- A post pass: `createLowRes(renderer, 540, { post: { target, draw } })`. The scene is drawn into `target`
+  (your `WebGLRenderTarget`, which the kit keeps at the internal size), then `draw()` puts it on the canvas.
+
+House Edge, from `src/standin/lowres.ts`: move the dither and vignette material, quad, ortho camera and render
+target into a game file (say `src/view/post.ts`), then
+
+```ts
+import { createLowRes } from '@short/kit';
+const lowres = createLowRes(renderer, INTERNAL_HEIGHT, { post: { target, draw: () => renderer.render(post, cam) } });
+// setRenderScale(s): lowres.setRenderScale(s); resize();   instead of lowres.maxHeight = ...
+// lowres.size, lowres.render(scene, camera), lowres.setSize(w, h) are unchanged
+```
+
+and delete `src/standin/lowres.ts`. Keep `#include <colorspace_fragment>` in the post shader: drawing into a
+target skips three's output colour conversion.
+
+**Verified here:** unit tests for the scale, the clamp, the size object and the post pass's call order; the
+template's `?lowres=240` smoke run now checks that Resolution 75% gives 180 lines while still filling the window.
+The post path was also run once with real three.js in headless Chromium (a temporary invert shader in the
+template, not committed): the inverted image came out at 427x240 with hard pixel edges and no page errors.
+
+**Not verified:** speed on a real GPU.
+
+## CI: faster, and a newer push cancels the older run (15 Dec 2026)
+
+- The browser install no longer runs apt (`--with-deps`), which only added fonts and sometimes spent 6 minutes
+  on a slow Ubuntu mirror; it installs system packages only if Chromium cannot start. A run is about 2 minutes.
+- A new push to a pull request cancels that pull request's run still in progress, so ten sessions do not queue
+  behind stale runs. Runs on main always finish. A cancelled run shows as "cancelled", not failed: look at the
+  newest run.
+- Nothing changes for games.

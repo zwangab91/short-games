@@ -7,8 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit -p .",
-    "smoke": "node test/smoke.cjs && node test/smoke.cjs --phone && node ../../tools/demo.mjs . --out out/demo.html --no-open --quiet && node test/smoke.cjs --file out/demo.html",
-    "demo": "node ../../tools/demo.mjs ."
+    "smoke": "node test/smoke.cjs && node test/smoke.cjs --phone && node test/smoke.cjs --lowres && node test/smoke.cjs --reel && node ../../tools/demo.mjs . --out out/demo.html --no-open --quiet && node test/smoke.cjs --file out/demo.html",
+    "demo": "node ../../tools/demo.mjs .",
+    "reel": "node ../../tools/reel.cjs _template"
   },
   "dependencies": {
     "@short/kit": "*",

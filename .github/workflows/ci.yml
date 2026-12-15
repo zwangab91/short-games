@@ -1,9 +1,14 @@
-# Written on 15 Dec 2026 and not yet run on GitHub: expect to fix small things on the first push.
+# Runs on every pull request and on every push to main. A newer push to the same pull request
+# cancels the run it supersedes; runs on main always finish.
 name: check
 on:
   push:
     branches: [main]
   pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -21,8 +26,13 @@ jobs:
       - run: npm run provenance
       - run: npm run build
       # Browser tests load Playwright with require(); it is deliberately not in package.json (see tools/smoke-lib.cjs).
+      # The runner image already has Chromium's libraries; `--with-deps` only added fonts and spent up to
+      # 6 minutes on a slow apt mirror. Install the system packages only if the browser cannot start.
       - name: Install the browser for smoke tests
-        run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install chromium
+          node -e "require('playwright').chromium.launch().then((b) => b.close())" || npx playwright install --with-deps chromium
       - run: npm run smoke
       - uses: actions/setup-python@v5
         with:
