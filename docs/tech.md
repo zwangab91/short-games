@@ -194,6 +194,24 @@ export function createLowRes(renderer: THREE.WebGLRenderer, internalHeight: numb
 
 Notes for A1:
 
+- **As built (15 Dec 2026)**, input matches the interface above plus: `createInput` takes an optional
+  fourth argument (`keyTarget`, `pointerTarget`, `getGamepads`, for tests); `Input` adds `fingers`
+  (fingers on the canvas now) and `replaying`; `pointer.x/y` are CSS pixels from the canvas's top-left
+  corner; `held()` counts the current step (one step after a press reads `1/hz`); stick axes are as the
+  Gamepad API reports them (right and down positive); a press shorter than one step still counts as
+  down for one step. Kit also exports `deadZone`, `readPads` and the types `Pointer`, `AxisName`,
+  `InputOptions`. `tools/smoke-lib.cjs` exports `touch(page)` (a finger that can rest, via the DevTools
+  protocol) and `fakeGamepad` (a simulated standard pad), and `withPage` takes `device` and `before`.
+- **Audio as built**: the interface above plus `define(id, seconds, fill)` (a sound made in code, as a
+  buffer every `play()` option works on), `stats()` (voices started per bus, playing, missing ids, peak
+  level on the master output: what smoke tests assert on), `paused`, `unlocked`, and `createAudio(opts)`
+  with injectable context, gesture target, `canPlay` and `fetchBytes` for tests. It unlocks itself on the
+  first pointer, touch or key event. One-shots asked for before unlock or while paused are dropped; loops
+  start and become audible later. `setPaused` suspends the whole context. Volumes are linear gains.
+  `load()` picks the `.m4a` beside an `.ogg` where `canPlayType` says Ogg Vorbis cannot play, resolves
+  through `assetUrl()`, and logs failures instead of throwing. A gamepad button is not a user gesture
+  to a browser, so the web build cannot start sound from the pad alone.
+
 - Input is polled per step so that a recording replays exactly. `held()` is what House Edge's
   hold-to-watch and hold-to-stamp use.
 - The menu opens on Escape and on the pad's Start button, and whenever `platform.onOverlay(true)`

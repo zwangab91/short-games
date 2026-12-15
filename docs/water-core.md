@@ -121,50 +121,101 @@ WebGL on the renderer's context, whichever keeps the three passes identical.
 
 ## 5. The package: `@short/water`
 
+As built for C1 (15 December 2026). Everything the first draft of this section listed is here with
+the same name and meaning; what was added or made precise is marked *(added)*.
+
+**Units.** Every position and radius is in **cells**, fractional allowed: x runs along `nx`, y along
+`ny`, and cell `(i, j)` has its centre at `(i, j)`. Heights and depths are metres, volumes m^3,
+rates m^3/s, times seconds. Region bounds are inclusive cells. Arrays are row-major, index
+`y * nx + x`, length `nx * ny`. *(added: the first draft did not say)*
+
 ```ts
 // water/src/ref.ts: a line-for-line TypeScript twin of water_ref.py on Float64Array. Runs in Node.
 export class WaterRef {
-  constructor(opts: { nx: number; ny: number; cell: number; bed: Float64Array; depth: Float64Array; friction?: number; g?: number });
+  constructor(opts: { nx: number; ny: number; cell: number; bed: Float64Array; depth: Float64Array; friction?: number; g?: number;
+                      wetDepth?: number });                    // (added) wet threshold for the high-water record; default 0.005 x cell
   step(dt: number): void;
   splash(cx: number, cy: number, volume: number, radius: number): void;
   maxDt(cfl?: number): number;
   volume(): number;
-  readonly bed: Float64Array; readonly depth: Float64Array; readonly fx: Float64Array; readonly fy: Float64Array;
+  readonly bed: Float64Array; readonly depth: Float64Array;
+  readonly fx: Float64Array; readonly fy: Float64Array;        // nx * ny each; the last column of fx and the last row of fy are the wall, always 0
+  // (added) the same extras as WaterSim, so sweeps and Low Tide's tuning can run in Node:
+  fillToLevel(level: number): void;
+  setSource(id: string, cx: number, cy: number, radius: number, rate: number): void;
+  clearSource(id: string): void;
+  editBed(shape: BedShape, deltaMetres: number): void;
+  readonly highWater: Float64Array;                            // highest wet bed per cell since reset; -Infinity where never wet
+  resetHighWater(): void;
+  highestWetBed(region?: Region): number;
+  t: number; steps: number;                                    // simulated seconds and steps so far
 }
 
 // water/src/gpu.ts: the same step on the GPU.
-export interface WaterOptions { nx: number; ny: number; cell: number; dt: number; friction?: number; g?: number }
+export interface WaterOptions {
+  nx: number; ny: number; cell: number; dt: number; friction?: number; g?: number;
+  wetDepth?: number;      // (added) as WaterRef; the high-water record, the score and the drawn shoreline all use it
+  guardDepth?: number;    // (added) the depth dt was sized for; turns on the guard in "Design rules" below
+}
+export type BedShape = { kind: 'disc' | 'segment'; x0: number; y0: number; x1?: number; y1?: number; radius: number };
+export type Region = { x0: number; y0: number; x1: number; y1: number };
 export class WaterSim {
   constructor(renderer: THREE.WebGLRenderer, opts: WaterOptions);
   static supported(renderer: THREE.WebGLRenderer): boolean;    // WebGL2 and float render targets
-  setBed(heights: Float32Array): void;
-  setDepth(depth: Float32Array): void;
-  fillToLevel(level: number): void;                            // depth = max(0, level - bed)
+  setBed(heights: ArrayLike<number>): void;                    // (widened from Float32Array)
+  getBed(): Float32Array;                                      // (added) a copy of the bed as the sim holds it
+  setDepth(depth: ArrayLike<number>): void;                    // (widened) also stops all flow
+  fillToLevel(level: number): void;                            // depth = max(0, level - bed); also stops all flow
   splash(cx: number, cy: number, volume: number, radius: number): void;
   /** Add (or with a negative rate, remove) water in a disc, in m^3/s, until cleared. Pumps, drains, rain. */
   setSource(id: string, cx: number, cy: number, radius: number, rate: number): void;
   clearSource(id: string): void;
   /** Raise or lower the bed inside a shape. Reflector walls, dredging, digging. */
-  editBed(shape: { kind: 'disc' | 'segment'; x0: number; y0: number; x1?: number; y1?: number; radius: number }, deltaMetres: number): void;
+  editBed(shape: BedShape, deltaMetres: number): void;
   /** Run whole steps of the fixed dt. */
   step(count?: number): void;
   readonly steps: number;
-  readonly stateTexture: THREE.Texture;                        // R depth, G fx, B fy, A k
-  readonly bedTexture: THREE.Texture;
-  /** Highest bed height that has been wet since the last reset, per cell. Drawn as the wet-sand line; also the score. */
+  readonly substeps: number;                                   // (added) 1, or 2 after the depth guard tripped
+  readonly stateTexture: THREE.Texture;                        // R depth, G fx, B fy, A k. Ping-pong: a different object after every step, read it at draw time
+  readonly bedTexture: THREE.Texture;                          // R32F
+  /** Highest bed height that has been wet since the last reset, per cell (R; -1e30 where never wet). Drawn as the wet-sand line; also the score. Ping-pong like stateTexture. */
   readonly highWaterTexture: THREE.Texture;
   resetHighWater(): void;
-  /** Depth at chosen cells. Asynchronous: the answer describes the state a frame or two ago. */
+  /** Depth at chosen cells. Asynchronous: the answer describes the state when it was called, and arrives a frame or two later. */
   probe(cells: [number, number][]): Promise<Float32Array>;
-  /** Totals reduced on the GPU and read back as a few pixels. */
-  stats(region?: { x0: number; y0: number; x1: number; y1: number }): Promise<{ volume: number; maxDepth: number; highestWetBed: number }>;
+  probeAll(cells: [number, number][]): Promise<Float32Array>;  // (added) depth, fx, fy and bed per cell
+  /** Totals reduced on the GPU and read back as one pixel. */
+  stats(region?: Region): Promise<{ volume: number; maxDepth: number; highestWetBed: number }>;   // highestWetBed is -Infinity if nothing was wet
+  // (added) tests and tools only; each stalls the GPU, never call them during play:
+  statsNow(region?: Region): { volume: number; maxDepth: number; highestWetBed: number };
+  readState(): Float32Array;                                   // RGBA per cell
+  readHighWater(): Float32Array;
   dispose(): void;
 }
 
-// water/src/render.ts: materials that draw from the state textures.
-export function createWaterSurface(sim: WaterSim, opts?: { color?: number; foam?: boolean }): THREE.Mesh;
-export function createTerrain(sim: WaterSim, opts?: { palette?: number[]; showHighWater?: boolean }): THREE.Mesh;
+// water/src/render.ts: materials that draw from the state textures. Meshes are in metres: cell (i, j) at world (i * cell, height, j * cell), y up.
+export function createWaterSurface(sim: WaterSim, opts?: { color?: number; foam?: boolean;
+  shallowColor?: number; depthScale?: number; sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 } }): THREE.Mesh;   // (added options)
+export function createTerrain(sim: WaterSim, opts?: { palette?: number[]; showHighWater?: boolean;
+  rock?: number; range?: [number, number]; wetDarkness?: number; sky?: { horizon?: number; zenith?: number; sun?: THREE.Vector3 } }): THREE.Mesh;
+
+// (added) water/src/shapes.ts, shared by both solvers so that they touch exactly the same cells:
+export function cellsInShape(nx: number, ny: number, shape: BedShape): number[];  // cells whose centre is within radius; never empty inside the grid
+export function sourceField(nx: number, ny: number, cell: number, sources: Iterable<Source>): Float64Array;  // m/s per cell
+export function splashWeights(nx: number, ny: number, cx: number, cy: number, radius: number): { w: Float64Array; sum: number };
+export function preciseSum(a: ArrayLike<number>): number;
 ```
+
+How the extras behave, in both solvers:
+
+- **Sources** are applied after the depth update of each step: `d = max(0, d + dt * rate / (cells x L^2))`
+  over the disc's cells (`cellsInShape` with the disc). A drain cannot take water that is not
+  there; a source adds `rate x time` exactly (measured: 299.996 of 300 m^3 on the GPU).
+- **`editBed`** moves the bed by `deltaMetres` in every covered cell, hard-edged, and leaves the
+  depth alone, so the water volume does not change (the surface moves with the bed and then flows).
+  The earth moved is `deltaMetres x cellsInShape(...).length x L^2`; use that for dredge budgets.
+- **High water** is recorded after every step, every splash and every fill: a cell is wet when its
+  depth exceeds `wetDepth`.
 
 Design rules:
 
@@ -174,7 +225,7 @@ Design rules:
   above the stable limit.
 - **A guard, not a promise.** Every half second of play, read `maxDepth`. If it exceeds what `dt`
   was sized for, run two half steps per step from then on and log it. Focusing can pile water
-  higher than planned.
+  higher than planned. Built in: pass `guardDepth` in `WaterOptions`.
 - **Readbacks are asynchronous and small.** Use `readRenderTargetPixelsAsync` (present in three.js
   0.187.0). Never read the whole state texture during play. Gameplay that needs a number (run-up,
   how much water is left, whether a flag is wet) gets it from `stats` or `probe` and tolerates a
@@ -215,6 +266,15 @@ Kept simple so that one person without an art background can make it look good.
 
 **C1 is done when** those pass inside `npm run check`, the demo page runs, and the report states
 the largest grid tried and the step time measured under software rendering (labelled as such).
+
+**Where they live (C1, 15 December 2026).** Tests 1, 2, 4 (CPU) and 6 are `water/test/ref.test.ts`
+(Vitest). Tests 3, 4 (GPU), 5 and 7 are `water/test/smoke.cjs`, which drives `water/demo/check.html`
+and `water/demo/index.html` in headless Chromium; the two extra scenes are `damBreak` and `beach` in
+`water/src/scenes.ts`. Results on the first run: islands32 matches the reference to 1e-9 on the
+CPU; on the GPU every cell of all three scenes is within 1.4e-5 m of the CPU twin (tolerance 2e-3).
+The scale test holds to rounding, as the algebra says it must (the discrete scheme is exactly
+scale-invariant, not only the equations). Largest grid tried: 512 x 512, 8.5 ms per step under
+software rendering (SwiftShader in a container, not a performance number); 256 x 256, 2.3 ms.
 
 ## 8. Known limits and open items
 

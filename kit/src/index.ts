@@ -3,3 +3,20 @@ export { createLoop, type Loop, type LoopOptions } from './loop';
 export { createSave, memoryKV, localStorageKV, type KV, type SaveSpec, type SaveStore, type SaveSource } from './save';
 export { createStrings, type StringTable, type StringEntry, type Provenance, type Translate } from './strings';
 export { getPlatform, webPlatform, shellPlatform, type Platform, type PlatformOptions, type ShellBridge } from './platform';
+export { assetUrl } from './assets';
+export {
+  createInput,
+  deadZone,
+  readPads,
+  DEAD_ZONE,
+  type Input,
+  type InputOptions,
+  type InputLog,
+  type Binding,
+  type Bindings,
+  type Device,
+  type PadButton,
+  type Pointer,
+  type AxisName,
+} from './input';
+export { createAudio, pickAudioUrl, BUSES, type Audio, type AudioOptions, type AudioStats, type Bus, type PlayOptions, type Voice } from './audio';
