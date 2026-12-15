@@ -8,6 +8,8 @@
      node test/smoke.cjs --file <page>      the desktop checks on a one-file demo opened from file://
                                             (written by `npm run demo -- <game>`); also fails on any
                                             network request
+     node test/smoke.cjs --lowres           ?lowres=240: the scene drawn 240 lines high, scaled up unfiltered
+     node test/smoke.cjs --reel             ?reel=spin: a reel plays its seed and input frame by frame
 
    Copy what you need. The input checks show how to drive keys, the mouse, a finger that rests on the
    screen (touch() from smoke-lib) and a gamepad (fakeGamepad from smoke-lib) through window.__test. */
@@ -17,8 +19,10 @@ const { withPage, touch, fakeGamepad } = require('../../../tools/smoke-lib.cjs')
 const arg = (name) => process.argv.indexOf(name);
 const file = arg('--file') >= 0 ? path.resolve(process.argv[arg('--file') + 1]) : null;
 const phone = arg('--phone') >= 0;
+const lowres = arg('--lowres') >= 0;
+const reel = arg('--reel') >= 0;
 const target = file ? { file } : { dir: path.join(__dirname, '..', 'dist') };
-const shotName = file ? 'smoke-demo.png' : phone ? 'smoke-phone.png' : 'smoke.png';
+const shotName = file ? 'smoke-demo.png' : phone ? 'smoke-phone.png' : lowres ? 'smoke-lowres.png' : reel ? 'smoke-reel.png' : 'smoke.png';
 const T = (fn, ...a) => (page) => page.evaluate(fn, ...a);
 const advance = (page, n) => page.evaluate((k) => window.__test.advance(k), n);
 const snap = (page) => page.evaluate(() => window.__test.snapshot());
@@ -271,15 +275,61 @@ async function phoneInput(page, check) {
   });
 }
 
+/** ?lowres=240: the drawing buffer is 240 lines high whatever the window, and the browser scales it up unfiltered. */
+async function lowResChecks(page, check) {
+  await page.waitForFunction(() => window.__test, null, { timeout: 30000 });
+  await advance(page, 30);
+  const look = await page.evaluate(() => {
+    const c = document.querySelector('#view');
+    return { w: c.width, h: c.height, cssW: c.clientWidth, cssH: c.clientHeight, rendering: getComputedStyle(c).imageRendering };
+  });
+  check(look.h === 240 && look.w === Math.round((240 * look.cssW) / look.cssH), `drawing buffer is ${look.w}x${look.h} (240 lines, the window's shape)`);
+  check(look.cssW === 1280 && look.cssH === 720, `the canvas still fills the window (${look.cssW}x${look.cssH} CSS px)`);
+  check(look.rendering === 'pixelated', `scaled up unfiltered (image-rendering: ${look.rendering})`);
+  const centre = await page.evaluate(([x, y]) => window.__test.pixel(x, y), [Math.floor(look.w / 2), Math.floor(look.h / 2)]);
+  check(centre[0] > 60, `the cube is drawn at low resolution (centre ${centre.slice(0, 3)})`);
+  // The render-scale setting does not apply to a low-res game.
+  await page.keyboard.press('Escape');
+  await page.click('.short-pause [data-id=renderScale]');
+  const after = await page.evaluate(() => [document.querySelector('#view').height, window.__test.settings().renderScale]);
+  check(after[0] === 240 && after[1] !== 1, `changing render scale (now ${after[1]}) leaves the 240 lines alone`);
+  await page.keyboard.press('Escape');
+}
+
+/** ?reel=spin: the reel's own seed, input and size; frames go forward at the reel's frame rate; no HUD. */
+async function reelChecks(page, check) {
+  await page.waitForFunction(() => window.__test, null, { timeout: 30000 });
+  const info = await page.evaluate(() => window.__test.reel());
+  check(info && info.name === 'spin' && info.frames === 60 && info.fps === 30 && info.width === 960 && info.height === 540, `reel info ${JSON.stringify(info)}`);
+  check((await page.evaluate(() => window.__test.seed)) === 7, 'the reel sets the seed (the URL asked for 3)');
+  const hidden = await page.evaluate(() => ['#hud', '#prompt'].every((q) => getComputedStyle(document.querySelector(q)).display === 'none'));
+  check(hidden, 'HUD and prompt are hidden in a reel');
+  check(!(await page.locator('.short-pause-button').isVisible()), 'no pause button on screen in a reel');
+  await page.setViewportSize({ width: info.width, height: info.height });
+  await page.evaluate(() => window.__test.frame(0));
+  check((await snap(page)).step === 0, 'frame 0 is the starting state');
+  await page.evaluate(() => window.__test.frame(35));
+  const mid = await snap(page);
+  check(mid.step === 70 && mid.taps === 1 && mid.tilt < -0.3, `frame 35 is step 70, the scripted press and lean played (${JSON.stringify(mid)})`);
+  await page.evaluate(() => window.__test.frame(59));
+  const end = await snap(page);
+  // Spin is held on input steps 20-79 (3x speed), so 58 normal steps and 60 fast ones by step 118.
+  check(end.step === 118 && near(end.angle, (end.speed * (58 + 3 * 60)) / 60), `frame 59 is step 118 and the angle follows the script exactly (${end.angle})`);
+  const back = await page.evaluate(() => window.__test.frame(10).then(() => 'ran', (e) => String(e.message || e)));
+  check(/forward/.test(back), `asking for an earlier frame is refused ("${back}")`);
+}
+
 withPage(
   {
     ...target,
-    url: '/?test=1&seed=7',
+    url: lowres ? '/?test=1&seed=7&lowres=240' : reel ? '/?test=1&seed=3&reel=spin' : '/?test=1&seed=7',
     device: phone ? 'Pixel 7 landscape' : undefined,
     before: phone ? undefined : fakeGamepad,
     screenshot: path.join(__dirname, '..', 'out', shotName),
   },
   async (page, check) => {
+    if (lowres) return lowResChecks(page, check);
+    if (reel) return reelChecks(page, check);
     await baseChecks(page, check);
     if (phone) {
       await phoneInput(page, check);

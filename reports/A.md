@@ -167,3 +167,65 @@ two columns and fits without scrolling (screenshot checked). The same desktop ch
 
 **Not verified:** a real gamepad, Safari and iPhone, the Steam overlay opening it (needs the shell), how the
 menu reads with the owner's own wording.
+
+## A1 part 4: low-resolution render helper and reels (15 Dec 2026)
+
+Now on main in `@short/kit`:
+
+- `createLowRes(renderer, internalHeight)`: draws the scene at a fixed internal height (width follows the
+  window's shape) and lets the browser scale it up unfiltered. Handle: `setSize(w, h)`, `render(scene, camera)`,
+  `width`, `height`, `setInternalHeight(h)`. Also `lowResWidth(h, w, h)`. `three` is now an optional peer
+  dependency of the kit (types only).
+- Reels: `type Reel`, `selectReel(reels, location.search)`, `createReelPlayer(...)`, `type ReelInfo`, and
+  `makeInputLog(actions, stepSeconds, steps, fn)` for scripted input (`type ScriptedStep`).
+- `tools/reel.cjs`: `node tools/reel.cjs <game> <reel> [--from N] [--to N] [--every K] [--build]` saves
+  `games/<game>/out/reel/<reel>/00000.png` onwards. `tools/smoke-lib.cjs` also exports `serve`, `loadPlaywright`
+  and `GL_ARGS`.
+
+Switching from a stand-in low-res pass (render target + fullscreen quad, or your own setSize):
+
+```ts
+import { createLowRes } from '@short/kit';
+const low = createLowRes(renderer, 270);           // House Edge: 270 lines
+function resize() {                                // the canvas is sized by CSS (100vw x 100vh)
+  low.setSize(innerWidth, innerHeight);            // instead of renderer.setPixelRatio / setSize
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+}
+function draw() { low.render(scene, camera); }     // instead of renderer.render(...)
+```
+
+Delete the stand-in's render target and quad. HUD and menus stay DOM, so they stay sharp. A low-res game
+ignores the renderScale setting (do not multiply it in).
+
+Adding reels (copy `games/_template/src/reels.ts` and the `?reel` lines of `games/_template/src/main.ts`):
+
+```ts
+import { createReelPlayer, makeInputLog, selectReel, type Reel } from '@short/kit';
+export const REELS: Record<string, Reel> = {
+  intro: { seed: 7, frames: 150, fps: 30, width: 1280, height: 720, hud: false,
+    input: makeInputLog(['stamp'], 1 / 60, 300, (i) => ({ down: i >= 60 && i < 120 ? ['stamp'] : [] })) },
+};
+const reel = selectReel(REELS, location.search);   // before the seed: a reel's seed wins over ?seed
+const seed = reel ? reel.reel.seed : /* ?seed or the clock, as before */;
+// after createLoop:
+const player = reel ? createReelPlayer({ name: reel.name, reel: reel.reel, hz: HZ, advance: (n) => loop.advance(n), draw }) : null;
+if (reel?.reel.input) input.play(reel.reel.input); // replayed exactly like a recording
+// hide your HUD unless reel.reel.hud; pass `button: !reel` to mountPauseMenu
+// window.__test: frame: (i) => player!.frame(i), reel: () => player?.info ?? null
+```
+
+Instead of `makeInputLog` you can record: `__test.record()`, play, `__test.stop()`, and paste the JSON in as
+`input`. `start: 'night2'` is free text your game reads to begin somewhere other than the start. Then
+`node tools/reel.cjs <game> intro --build`.
+
+**Verified here:** unit tests for `selectReel`, the player's step arithmetic and forward-only rule, a scripted
+log replaying exactly, and `createLowRes` sizes. In headless Chromium: `?lowres=240` gives a 427x240 drawing
+buffer on a 1280x720 window, `image-rendering: pixelated`, the cube drawn, and changing Resolution in the menu
+leaves the 240 lines alone (screenshot checked: chunky edges, sharp HUD). `?reel=spin&test=1` takes the reel's
+seed over `?seed=3`, hides HUD and pause button, frame 35 is step 70 with the scripted press and lean, frame 59
+is step 118 with the angle exactly as the script implies, and an earlier frame is refused. `tools/reel.cjs`
+wrote the 60 frames in 3 s; frames 0, 20, 35 and 59 checked by eye and identical across two runs.
+
+**Not verified:** speed of the low-res pass on a real integrated GPU (it is fewer pixels, so it should only
+help), and real-time reel playback (`?reel=<name>` without `test=1`) under a screen recorder on the owner's
+machine.

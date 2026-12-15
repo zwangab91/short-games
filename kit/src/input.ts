@@ -457,3 +457,31 @@ export function createInput<A extends string>(
     },
   };
 }
+
+/** One step of a scripted input log: which actions are down, and optionally the pointer and sticks. */
+export interface ScriptedStep {
+  down?: string[];
+  pointer?: { nx: number; ny: number; x?: number; y?: number };
+  axes?: [number, number, number, number];
+}
+
+/**
+ * Builds an InputLog from a function of the step number, for reels and tests: the same thing a recording
+ * gives, without anyone playing. `input.play(log)` replays it exactly like a recording.
+ *   makeInputLog(['spin', 'left', 'right'], 1 / 60, 180, (i) => ({ down: i > 30 && i < 90 ? ['spin'] : [] }))
+ */
+export function makeInputLog(actions: readonly string[], stepSeconds: number, steps: number, fn: (step: number) => ScriptedStep): InputLog {
+  const frames: (Frame | 0)[] = [];
+  let last = '';
+  for (let i = 0; i < steps; i++) {
+    const s = fn(i);
+    const down = (s.down ?? []).map((a) => actions.indexOf(a)).filter((k) => k >= 0).sort((a, b) => a - b);
+    const p = s.pointer;
+    const ax = s.axes ?? [0, 0, 0, 0];
+    const f: Frame = [down, p?.x ?? 0, p?.y ?? 0, p?.nx ?? 0, p?.ny ?? 0, p ? 1 : 0, ax[0], ax[1], ax[2], ax[3]];
+    const key = JSON.stringify(f);
+    frames.push(key === last ? 0 : f);
+    last = key;
+  }
+  return { stepSeconds, actions: actions.slice(), frames, start: { down: [], heldSteps: [] } };
+}

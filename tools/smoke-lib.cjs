@@ -171,4 +171,4 @@ async function fakeGamepad(page) {
   });
 }
 
-module.exports = { withPage, touch, fakeGamepad, GL_ARGS };
+module.exports = { withPage, touch, fakeGamepad, serve, loadPlaywright, GL_ARGS };
