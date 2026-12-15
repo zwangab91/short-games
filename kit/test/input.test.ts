@@ -263,3 +263,23 @@ describe('input', () => {
     expect(input.released('fire')).toBe(true);
   });
 });
+
+describe('input.suppress', () => {
+  it('ignores what is held when gameplay resumes, until it is released', () => {
+    const { win, pads, input } = setup();
+    const pad = fakePad();
+    pads.push(pad);
+    input.poll();
+    pad.buttons[0] = { pressed: true, value: 1 }; // the A that chose "Resume"
+    key(win, 'keydown', 'KeyW'); // a key held through the menu
+    input.suppress();
+    input.poll();
+    expect(input.down('fire')).toBe(false);
+    expect(input.down('jump')).toBe(false);
+    pad.buttons[0] = { pressed: false, value: 0 };
+    input.poll();
+    pad.buttons[0] = { pressed: true, value: 1 };
+    input.poll();
+    expect(input.pressed('fire')).toBe(true); // a fresh press counts again
+  });
+});

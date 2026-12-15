@@ -78,6 +78,12 @@ export interface Input<A extends string> {
   stop(): InputLog;
   /** Replay a log instead of live devices, one frame per poll; live devices take over again after its last frame. */
   play(log: InputLog): void;
+  /**
+   * Ignore everything held right now until it is released: call when gameplay resumes after a menu, so the
+   * A or Enter that chose "Resume" (or a key held while the menu was open) does not reach the game.
+   * The pause menu calls it for you when given the input.
+   */
+  suppress(): void;
   rebind(a: A, b: Binding): void;
   dispose(): void;
 }
@@ -152,6 +158,7 @@ export function createInput<A extends string>(
   let mouseLatched = 0;
   let mouseCaptured = false;
   const touches = new Map<number, { x: number; y: number }>();
+  const padSuppressed = new Set<PadButton>();
   let touchLatched = false;
   let primaryTouch: number | null = null;
   const live: Pointer = { x: 0, y: 0, nx: 0, ny: 0, active: false };
@@ -302,6 +309,10 @@ export function createInput<A extends string>(
   /** Reads live devices into a frame and clears the latches. */
   function sampleLive(): Frame {
     const pads = readPads(getPads());
+    for (const b of padSuppressed) {
+      if (pads.buttons.has(b)) pads.buttons.delete(b);
+      else padSuppressed.delete(b);
+    }
     if (pads.buttons.size || pads.axes.some((v) => v !== 0)) device = 'gamepad';
     const down: number[] = [];
     const mouse = mouseButtons | mouseLatched;
@@ -413,6 +424,18 @@ export function createInput<A extends string>(
         const j = map[i];
         if (j !== undefined && j >= 0) heldSteps[j] = h;
       });
+    },
+    suppress() {
+      keys.clear();
+      keysLatched.clear();
+      mouseButtons = 0;
+      mouseLatched = 0;
+      mouseCaptured = false;
+      touches.clear();
+      primaryTouch = null;
+      touchLatched = false;
+      padSuppressed.clear();
+      for (const b of readPads(getPads()).buttons) padSuppressed.add(b);
     },
     rebind(a, b) {
       binds[idx(a)] = { ...b };

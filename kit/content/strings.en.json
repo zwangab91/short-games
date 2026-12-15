@@ -1,0 +1,17 @@
+{
+  "kit.pause.title": { "text": "Paused", "by": "ai-draft", "note": "Heading of the pause menu, shared by every game. A game can override any kit.* key in its own table." },
+  "kit.pause.resume": { "text": "Resume", "by": "ai-draft", "note": "Pause menu: close the menu and carry on." },
+  "kit.pause.open": { "text": "Pause", "by": "ai-draft", "note": "Accessible name of the small round pause button in the top-right corner (the button shows two bars, no text)." },
+  "kit.pause.quit": { "text": "Quit to desktop", "by": "ai-draft", "note": "Pause menu, desktop build only." },
+  "kit.pause.settings": { "text": "Settings", "by": "ai-draft", "note": "Pause menu: small heading above the settings rows." },
+  "kit.settings.master": { "text": "Volume", "by": "ai-draft", "note": "Slider: everything." },
+  "kit.settings.sfx": { "text": "Effects", "by": "ai-draft", "note": "Slider: sound effects, interface sounds and ambience." },
+  "kit.settings.music": { "text": "Music", "by": "ai-draft", "note": "Slider." },
+  "kit.settings.fullscreen": { "text": "Fullscreen", "by": "ai-draft", "note": "Toggle." },
+  "kit.settings.renderScale": { "text": "Resolution", "by": "ai-draft", "note": "Cycles 100%, 75%, 50% of the screen's pixels. Lower is faster on weak hardware." },
+  "kit.settings.textScale": { "text": "Text size", "by": "ai-draft", "note": "Cycles 100%, 125%, 150%." },
+  "kit.settings.reduceFlashing": { "text": "Reduce flashing", "by": "ai-draft", "note": "Toggle: tones down flashes and strobes." },
+  "kit.common.on": { "text": "On", "by": "ai-draft", "note": "Value of a toggle." },
+  "kit.common.off": { "text": "Off", "by": "ai-draft", "note": "Value of a toggle." },
+  "kit.common.percent": { "text": "{n}%", "by": "ai-draft", "note": "A percentage, e.g. 75%." }
+}
