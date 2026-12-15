@@ -169,3 +169,46 @@ achievement, and plays the demo cut to its wishlist card; `npm run smoke:demo` o
 **Still to do in B3:** the seven real devices and their tools (being built: coin and scale, die and
 float glass, cards and UV lamp, wheel and spirit level, drum and peek, slot machine and back panel,
 shells and mirror); until they land every table shows the placeholder brass block.
+
+## B3, part 2: the seven devices and their tools (15 Dec 2026)
+
+**Play it:** `demos/house-edge.html`; `?night=N` jumps to a night (3 drum and cards, 4 wheel, 6 slots and
+shells, 7 cards, die, wheel and shells).
+
+**What works now.** Every table has its own device, built from simple shapes in code and running itself
+(no hands), with its tool (`src/view/devices.ts`; preview page `dev/devices.html` under `npm run dev`):
+
+| Device | A round | Its tool |
+|---|---|---|
+| Coin | a brass flipper throws it; heads is a black boss with a bone skull, tails plain brass | scale: tips to the coin side, or level |
+| Die | a leather cup tips it out, the face on top is the roll; on a miss the six is turned away | float glass: settles six-up again and again, or tumbles |
+| Cards | a paddle pushes one from the shoe and it flips; faces drawn in code | UV lamp: glowing marks on the backs, or clean backs |
+| Wheel | 12 numbered pockets, the House's three in tallow with a skull; the ball spirals in | spirit level: bubble past the ring, or centred |
+| Drum | a crank turns it twice and one ball rolls down a chute; yours are black with a tallow band | peek: the hatch opens on the balls left (1 or 4 of yours) |
+| Slots | three reels stop left to right; a faint lamp behind the window | open the back: a bent pawl and a brake shoe, or straight pawls |
+| Shells | brass arms show the pea, then swap; your pick lifts first | mirror: a claw palming the pea, or the pea where it should be |
+
+Every pose agrees with the rules' outcome and cosmetic detail exactly (the device forces the detail into
+range if they ever disagreed, and the hit wins). Small devices stand larger on the felt so the outcome
+reads from the chair. A finished tool stays on the table until the next round, then the device returns.
+
+**Time per case:** unchanged (the timing is the controller's, not the devices'): careful holding Watch
+11.6 s, careful tapping 26.2 s, hasty 8.5 s.
+
+**Checked here:** `npm run check`; both smokes and both on the demo file; all eight nights opened, a tool
+used and the night played to the end with no page errors; one mid-round frame per device and the tool
+poses looked at by eye; the devices' builder stress-tested every cosmetic value at seven points of a
+round with no errors, and `dispose()` frees every geometry and texture it made. Both reels recaptured
+with the real coin and scale.
+
+**What felt wrong, or is open:**
+
+1. The slot machine's cabinet front is nearly black in candlelight; the reels read only because of the
+   faint lamp behind them. The drum is dim too. B4's lighting pass should look at both.
+2. The scale at the coin's size stands tall enough to reach the House's man; it reads, but crowds.
+3. A device repeats the same motion for the same outcome (the same shell shuffle for the same pea).
+   Feeding the round number in as a variant would vary it without any state; not done.
+4. Card ranks, "BAR", the wheel numerals and the coin's "1" are drawn on canvases in code, not taken from
+   the string table. Provenance passes; noted for translation.
+5. Devices cost 10 to 42 draw calls and up to 1,800 triangles; fine for Steam Deck class on paper, not
+   measured on a GPU here.

@@ -11,6 +11,13 @@ import type { DeviceId } from '../rules';
  * 0.4 m deep and 0.45 m tall (the camera frames that box; see DEVICE_FRAME below).
  *
  * The devices run themselves (brass arms, cups, cranks): no hands.
+ *
+ * Call order, every frame: the room calls tool() first, then round() or rest().
+ *   - round() hides any tool prop and puts back whatever the tool moved (a turned machine, an open
+ *     hatch, a subject hidden while the tool shows its own copy);
+ *   - rest() leaves the tool as tool() set it;
+ *   - tool(null, false) restores everything.
+ * The room shows a finished tool (t = 1) only until the next round starts.
  */
 export interface DeviceModel {
   readonly id: DeviceId;

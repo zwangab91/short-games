@@ -86,6 +86,8 @@ let pendingTool = false;
 let pendingNext = false;
 const latch = { watch: false, stamp: false };
 let lastDevice: InputDevice = 'mouse';
+/** The finished tool stays on the table until the next round starts (tool props hide the device's subject). */
+let toolHeldAtLooks = -1;
 
 // ---- saving: after every rules action, one write at a time
 let saving: Promise<void> = Promise.resolve();
@@ -109,6 +111,7 @@ function checkAchievements(): void {
 function handle(events: CtlEvent[]): void {
   sound.events(events);
   for (const e of events) {
+    if (e.type === 'toolDone') toolHeldAtLooks = ctl.shown.looks;
     if (e.type === 'rules') {
       dirty = true;
       checkAchievements();
@@ -183,7 +186,7 @@ function draw(): void {
     gaff: cur.gaff,
     round: ctl.round,
     last: ctl.last,
-    tool: ctl.tool ?? (cur.tool && s.phase === 'case' ? { t: 1, positive: cur.tool.positive } : null),
+    tool: ctl.tool ?? (cur.tool && s.phase === 'case' && !ctl.round && ctl.shown.looks === toolHeldAtLooks ? { t: 1, positive: cur.tool.positive } : null),
     looks: ctl.shown.looks,
     hits: ctl.shown.hits,
     wickFrac: s.wick / budget,
