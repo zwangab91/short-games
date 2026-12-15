@@ -11,6 +11,10 @@ export interface Platform {
   readonly kv: KV;
   /** UI language as a lower-case code, e.g. 'en', 'zh-cn'. */
   readonly language: string;
+  /** Running on a Steam Deck (desktop shell only). Settings then default to fullscreen and larger text. */
+  readonly deck?: boolean;
+  /** True inside the desktop shell, with or without Steam: the menu offers Quit. */
+  readonly desktop?: boolean;
   /** Unlock an achievement by its Steamworks API name. Safe to call repeatedly. */
   unlock(id: string): void;
   /** Send a score to a leaderboard. Resolves false when there is nowhere to send it. */
@@ -26,7 +30,7 @@ export interface Platform {
 
 /** What the desktop shell's preload script must expose as window.shortShell. Owned by shell/. */
 export interface ShellBridge {
-  readonly info: { steam: boolean; language: string; version: string };
+  readonly info: { steam: boolean; language: string; version: string; deck?: boolean };
   kvGet(key: string): Promise<string | null>;
   kvSet(key: string, value: string): Promise<void>;
   unlock(id: string): Promise<void>;
@@ -77,6 +81,8 @@ export function shellPlatform(bridge: ShellBridge): Platform {
     kind: bridge.info.steam ? 'steam' : 'web',
     kv: { get: (k) => bridge.kvGet(k), set: (k, v) => bridge.kvSet(k, v) },
     language: bridge.info.language.toLowerCase(),
+    deck: !!bridge.info.deck,
+    desktop: true,
     unlock: (id) => void bridge.unlock(id).catch(() => {}),
     submitScore: (board, score) => bridge.submitScore(board, score).catch(() => false),
     onOverlay: (cb) => bridge.onOverlay(cb),

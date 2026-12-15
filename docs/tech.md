@@ -273,6 +273,48 @@ shell/
 `npm run desktop -- <game>` builds that game and opens it in Electron. A packaged build carries
 the game's `dist` as `resources/game/` and loads it with `loadFile`.
 
+**As built (A2, 15 December 2026).** Differences from the plan above, and what to know to use it:
+
+- `shell/` has its own `package.json` and `package-lock.json` and is **not** a root workspace, so
+  `npm ci` at the root never downloads Electron (about 300 MB). `npm run desktop` installs it on
+  first use. Versions: Electron 45.7.0, electron-builder 26.18.0, steamworks-ffi-node 0.12.0.
+- The game is served from a privileged `app://game/` scheme, not `loadFile`: `file://` pages
+  cannot `fetch()` their own files, and the kit's asset loader uses `fetch`. Paths outside the
+  game folder are refused; HTML gets a Content-Security-Policy (`shell/src/protocol.ts`); every
+  request that is not `app:`, `data:`, `blob:` or `devtools:` is cancelled; the spell checker is
+  off (Chromium downloads dictionaries otherwise).
+- Extra files: `src/channels.ts` (IPC names), `src/bridge.ts` (argument checks, one handler per
+  channel; `main.ts` also checks that each call comes from the game's own frame),
+  `src/protocol.ts`, `src/config.ts` (reads `build/<game>.json`, maps Steam language names),
+  `src/selftest.ts`, `scripts/{build,desktop,package,deps}.mjs`. The preload is bundled into one
+  file, since a sandboxed preload cannot `require` local files.
+- `shell/build/<game>.json`: `{ "game", "productName", "appId", "storeUrl", "version" }`. Without
+  one, `npm run desktop` runs the game with Steam off. The product name names the window, the
+  executable and the saves folder (`%APPDATA%\<productName>\saves`,
+  `~/.config/<productName>/saves`).
+- `npm run desktop -- <game> --self-test` is the Electron launch test: two launches with a fresh
+  saves folder, about thirty checks from inside the page (bridge, saves, settings surviving a
+  relaunch, menu, F11, focus loss, blocked network and navigation, WebGL), screenshots in
+  `games/<game>/out/desktop/`, and a local recording proxy that fails the run if Electron opens
+  any network connection. It runs in this container under `xvfb-run` and in CI on Windows and
+  Linux (`.github/workflows/desktop.yml`), from source and from the packaged folder.
+- `npm run desktop:package -- <game>` writes `shell/release/<game>/<os>-unpacked/`. Electron fuses
+  are set (no `ELECTRON_RUN_AS_NODE`, no `NODE_OPTIONS`, no inspector flags, app only from the
+  asar). koffi's native module is unpacked from the asar. When `steamworks_sdk/redistributable_bin/`
+  exists at the repo root, this platform's Steam library is copied in.
+- Steam Deck: the four switches are added when Steam sets `SteamDeck=1`. `LD_LIBRARY_PATH` is
+  left alone: the binding opens `libsteam_api.so` by its full path.
+- Steam: `restartAppIfNecessary` runs only in packaged builds and never for app 480. Without the
+  SDK files, or if `init` fails, Steam is off with a reason in the log and the game runs with file
+  saves. `SHORT_STEAM_DEBUG=1` turns on the binding's own logging.
+- Kit side: `Platform.desktop` (true in the shell, with or without Steam: the menu shows Quit) and
+  `Platform.deck`; in the desktop build F11 and Alt+Enter toggle fullscreen and losing window focus
+  opens the pause menu. Settings default to fullscreen and text size 1.25 on a Deck.
+- Environment switches, for testing: `SHORT_SOFTWARE_GL=1` (SwiftShader), `SHORT_USER_DATA=<dir>`
+  (saves elsewhere), `SHORT_NO_OVERLAY_SWITCHES=1`, `SHORT_DECK_SWITCHES=0`, `SHORT_STEAM_DEBUG=1`.
+- Not checked anywhere yet: the overlay, a real achievement, the Deck switches, real GPU speed.
+  That is `docs/hardware-checklist.md`.
+
 **Window and safety.** `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`,
 `backgroundThrottling: false` (set explicitly; the default throttles hidden windows). No menu bar.
 Deny `window.open` and any navigation away from the bundled files; the store page opens through

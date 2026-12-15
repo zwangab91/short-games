@@ -270,3 +270,47 @@ template, not committed): the inverted image came out at 427x240 with hard pixel
   behind stale runs. Runs on main always finish. A cancelled run shows as "cancelled", not failed: look at the
   newest run.
 - Nothing changes for games.
+
+## A2: the desktop shell (15 Dec 2026)
+
+Any game now runs as a desktop app, with Steam when the SDK files and a Steam client are there and without
+them otherwise. Nothing changes for a game that does not ask for it: the shell injects the bridge the kit's
+`getPlatform()` already looks for, so a game built on the kit is ready.
+
+**What is available**
+
+- `npm run desktop -- <game>`: builds the game and opens it in Electron. First use installs Electron into
+  `shell/node_modules` (about 300 MB; the root `npm ci` does not).
+- `npm run desktop -- <game> --self-test`: the launch test, two launches with checks from inside the page;
+  screenshots in `games/<game>/out/desktop/`. Fails if Electron opens any network connection.
+- `npm run desktop:package -- <game>`: an unpacked Windows or Linux folder in `shell/release/<game>/`
+  (the current OS), with the Steam library inside when `steamworks_sdk/` is present.
+- CI: `.github/workflows/desktop.yml` runs the self-test and packaging on Windows and Ubuntu for changes to
+  `shell/`, `kit/` or the template, and keeps both folders as artifacts for seven days. The `check` workflow
+  is unchanged.
+- Kit additions (no export changed): `Platform.desktop` and `Platform.deck`; the pause menu shows Quit in the
+  desktop build with or without Steam; F11 and Alt+Enter toggle fullscreen there; losing window focus opens
+  the menu there; on a Steam Deck settings default to fullscreen and text size 1.25.
+- `docs/hardware-checklist.md`: what the owner checks on real machines.
+
+**How a game uses it**
+
+1. Add `shell/build/<game>.json` (Session A's file: ask in your questions file or open an issue, and say the
+   product name and app id): `{ "game": "<game>", "productName": "<Name>", "appId": 480, "storeUrl": "...",
+   "version": "0.1.0" }`. App 480 is Valve's test app until the game has its own. Without the file,
+   `npm run desktop -- <game>` still runs it, with Steam off.
+2. Achievements: `platform.unlock('<API name>')`; quitting, fullscreen and the store page through the
+   platform as before. Never import Electron or Steam.
+3. Keep rendering every frame while paused: the Steam overlay redraws only with the window.
+
+**Verified here:** 14 unit tests for saves (atomic write, order, key names), the Steam wrapper against a fake
+(call order, relaunch rule, failures never throw), the bridge's argument checks and the file server's paths.
+The self-test passes in this container (Electron 45 under a virtual display, SwiftShader) from source and from
+the packaged Linux folder, and in CI on Windows and Ubuntu from source and packaged: about thirty checks
+including a save and a setting surviving a relaunch, F11, focus loss, the menu's Quit, and blocked network,
+navigation and file access. The packaged Linux folder is about 300 MB, the Windows one about 390 MB.
+
+**Not verified (needs the owner's hardware, all on the checklist):** the Steam overlay on Electron 45 (the
+most uncertain item), a real achievement pop-up, launching from Steam, the Deck switches and which build
+the Deck should run, gamepads in the shell, frame rate on integrated graphics, the phones.
+

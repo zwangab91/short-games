@@ -1,0 +1,22 @@
+{
+  "name": "@short/shell",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop shell: runs one game's web build in Electron and connects it to Steam (docs/tech.md, section 6).",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "main": "dist/main.js",
+  "dependencies": {
+    "steamworks-ffi-node": "0.12.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit -p .",
+    "selftest": "node scripts/desktop.mjs _template --self-test"
+  }
+}

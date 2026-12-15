@@ -102,12 +102,27 @@ resize();
 
 const hud = document.querySelector<HTMLDivElement>('#hud')!;
 const prompt = document.querySelector<HTMLDivElement>('#prompt')!;
+/* ?fps=1 adds frames drawn per second to the HUD: the number the hardware check asks for (rule 10). The
+   view may read the clock; the rules never do. The desktop build takes it as --query=?fps=1. */
+const showFps = params.get('fps') === '1';
+let fps = 0;
+let fpsFrames = 0;
+let fpsFrom = performance.now();
 function draw(): void {
   cube.rotation.y = state.angle;
   cube.rotation.z = -state.tilt;
   if (low) low.render(scene, camera);
   else renderer.render(scene, camera);
-  hud.textContent = t('hud.line', { step: state.step, where: platform.kind });
+  if (showFps) {
+    fpsFrames++;
+    const now = performance.now();
+    if (now - fpsFrom >= 1000) {
+      fps = Math.round((fpsFrames * 1000) / (now - fpsFrom));
+      fpsFrames = 0;
+      fpsFrom = now;
+    }
+  }
+  hud.textContent = t('hud.line', { step: state.step, where: platform.kind }) + (showFps ? ' · ' + t('hud.fps', { fps }) : '');
   prompt.textContent = t('hud.prompt.' + input.device);
 }
 
@@ -122,6 +137,9 @@ const menu = mountPauseMenu({
   audio,
   input,
   button: !reel,
+  // Store page: the Steam overlay in the desktop build, else the browser. Shown here in the desktop build
+  // only, so the hardware check can try it; a game puts its store link where its spec says.
+  extra: platform.desktop ? [{ label: t('menu.store'), action: () => platform.openStorePage() }] : [],
   onPause: (p) => {
     paused = p;
   },
@@ -132,6 +150,9 @@ function step(dt: number): void {
   if (paused) return;
   for (const e of update(state, dt, readActions())) {
     if (e.type === 'tap') audio.play('blip', { bus: 'sfx', rate: 1 + 0.05 * (e.count % 5) });
+    // Achievements go through the platform: Steam in the desktop build, a log line on the web. This is
+    // the test achievement of Valve's Spacewar (app 480), so the owner can see one pop (hardware checklist).
+    if (e.type === 'tap' && e.count === 10) platform.unlock('ACH_WIN_ONE_GAME');
   }
 }
 

@@ -3,5 +3,7 @@
   "hud.prompt.keyboard": { "text": "Hold Space to spin faster · arrows to lean", "by": "ai-draft", "note": "Template only. Shows the device-specific prompt pattern." },
   "hud.prompt.mouse": { "text": "Hold the left button to spin faster", "by": "ai-draft", "note": "Template only." },
   "hud.prompt.touch": { "text": "Hold a finger on the screen to spin faster", "by": "ai-draft", "note": "Template only." },
-  "hud.prompt.gamepad": { "text": "Hold A to spin faster · left stick to lean", "by": "ai-draft", "note": "Template only." }
+  "hud.prompt.gamepad": { "text": "Hold A to spin faster · left stick to lean", "by": "ai-draft", "note": "Template only." },
+  "menu.store": { "text": "Store page", "by": "ai-draft", "note": "Template pause menu, desktop build only: opens the store page in the Steam overlay." },
+  "hud.fps": { "text": "{fps} fps", "by": "ai-draft", "note": "Frame-rate readout with ?fps=1, for the hardware check. Not shown to players." }
 }

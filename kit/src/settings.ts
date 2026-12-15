@@ -34,8 +34,10 @@ export interface SettingsStore {
 export const RENDER_SCALES: readonly Settings['renderScale'][] = [1, 0.75, 0.5];
 export const TEXT_SCALES: readonly Settings['textScale'][] = [1, 1.25, 1.5];
 
-export function defaultSettings(language = 'en'): Settings {
-  return { master: 0.8, sfx: 0.8, music: 0.6, fullscreen: false, renderScale: 1, textScale: 1, reduceFlashing: false, language };
+/** The defaults. On a Steam Deck (`deck`), fullscreen and text one step larger: a 7-inch screen at arm's length. */
+export function defaultSettings(language = 'en', opts: { deck?: boolean } = {}): Settings {
+  const deck = !!opts.deck;
+  return { master: 0.8, sfx: 0.8, music: 0.6, fullscreen: deck, renderScale: 1, textScale: deck ? 1.25 : 1, reduceFlashing: false, language };
 }
 
 const unit = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : fallback);
@@ -60,7 +62,7 @@ export function cleanSettings(raw: unknown, base: Settings): Settings {
 export const volumeCurve = (v: number): number => v * v;
 
 export async function createSettings(platform: Platform, game: string): Promise<SettingsStore> {
-  const base = defaultSettings(platform.language || 'en');
+  const base = defaultSettings(platform.language || 'en', { deck: platform.deck });
   const store = createSave<Settings>(platform.kv, {
     game: game + '-settings',
     version: 1,
