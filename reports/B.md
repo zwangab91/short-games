@@ -305,6 +305,10 @@ a rules change moves any of them. A seventh, "stamping in the dark", was tried a
 
 `reelRun` now accepts any `night<N>-table<T>[-looks<L>]` start, not only Night 1 table 2.
 
+**Chalk labels.** At the right edge of the screen a label used to be pushed back onto the end of its
+own chalk line. It now also steps one line-height up or down, away from the other label, and sits
+clear of the line (seen in the guttering-candle shot).
+
 **Time per case:** unchanged (11.6 s careful holding Watch, 26.2 s careful tapping, 8.5 s hasty).
 
 **Checked here:**
@@ -317,6 +321,5 @@ a rules change moves any of them. A seventh, "stamping in the dark", was tried a
 
 1. On the right of a 1920-wide frame the chip stack leans outward (wide-angle perspective). It reads,
    but the owner may want the slate nearer the middle for store shots.
-2. The chalk labels sit on the end of the crooked line in two of the shots.
-3. The shots need recapturing on a real GPU; these previews say nothing about speed or the final
+2. The shots need recapturing on a real GPU; these previews say nothing about speed or the final
    look of the dither.

@@ -181,26 +181,30 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
 
     // tally labels follow the chalk lines on screen
     const lines = chalkLines(cur.device, cur.gaff, c.shown.looks);
-    const placeLabel = (e: HTMLElement, pt: ScreenPoint, txt: string, on: boolean) => {
+    /** `away`: when the label has to be pushed back from the right edge it would sit on its own chalk
+        line's end, so it also steps a line's height this way (-1 up, +1 down), away from the other label. */
+    const placeLabel = (e: HTMLElement, pt: ScreenPoint, txt: string, on: boolean, away = 0) => {
       show(e, on && pt.visible);
       setText(e, txt);
       // keep the whole label on screen when the camera leans in (it would run off the right edge)
-      const px = Math.max(6, Math.min(pt.x, root.clientWidth - e.offsetWidth - 6));
-      e.style.transform = `translate(${Math.round(px)}px, ${Math.round(pt.y)}px)`;
+      const maxX = root.clientWidth - e.offsetWidth - 6;
+      const px = Math.max(6, Math.min(pt.x, maxX));
+      const py = pt.y + (pt.x > maxX ? away * 1.1 * (e.offsetHeight || 14) : 0);
+      e.style.transform = `translate(${Math.round(px)}px, ${Math.round(py)}px)`;
     };
     const tallyOn = inTable && c.shown.looks > 0;
     // when the two lines sit close together (the first few looks) their labels would overlap: spread them
     const gap = 1.25 * (honestLbl.offsetHeight || 14);
     let hy = x.labels.honest.y;
     let cy = x.labels.crooked.y;
+    const crookedAbove = cy < hy || (cy === hy && lines.crooked >= lines.honest);
     if (Math.abs(hy - cy) < gap) {
       const mid = (hy + cy) / 2;
-      const crookedAbove = cy < hy || (cy === hy && lines.crooked >= lines.honest);
       cy = mid + (crookedAbove ? -gap / 2 : gap / 2);
       hy = mid + (crookedAbove ? gap / 2 : -gap / 2);
     }
-    placeLabel(honestLbl, { ...x.labels.honest, y: hy }, `${t('chalk.honest')} ${lines.honest.toFixed(1)}`, tallyOn);
-    placeLabel(crookedLbl, { ...x.labels.crooked, y: cy }, `${t('chalk.crooked')} ${lines.crooked.toFixed(1)}`, tallyOn);
+    placeLabel(honestLbl, { ...x.labels.honest, y: hy }, `${t('chalk.honest')} ${lines.honest.toFixed(1)}`, tallyOn, crookedAbove ? 1 : -1);
+    placeLabel(crookedLbl, { ...x.labels.crooked, y: cy }, `${t('chalk.crooked')} ${lines.crooked.toFixed(1)}`, tallyOn, crookedAbove ? -1 : 1);
     placeLabel(countLbl, x.labels.stack, t('tally.count', { looks: num(c.shown.looks), hits: num(c.shown.hits), noun: t(`device.${cur.device}.hits`) }), inTable);
 
     // live odds (accessibility option, off by default)
