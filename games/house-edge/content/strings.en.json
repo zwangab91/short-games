@@ -663,8 +663,9 @@
     "by": "ai-draft"
   },
   "tool.card": {
-    "text": "Catches {catches} {plural} in {den}. Cries wolf on {wolf} honest ones in {den}.",
-    "by": "ai-draft"
+    "text": "Catches {catches} in {den} {plural}. Cries wolf on {wolf} in {den} honest ones.",
+    "by": "ai-draft",
+    "note": "Counts come first so the nouns never have to agree with them (1 in 20 honest ones)."
   },
   "tool.cost": {
     "text": "{cost} wick",
@@ -683,7 +684,7 @@
     "by": "ai-draft"
   },
   "tally.count": {
-    "text": "{looks} looks · {hits} {noun}",
+    "text": "looks {looks} · {noun} {hits}",
     "by": "ai-draft"
   },
   "chalk.honest": {
