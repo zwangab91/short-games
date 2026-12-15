@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createInput, createLoop, createStrings, getPlatform, makeRng, type InputLog, type StringTable } from '@short/kit';
+import { createAudio, createInput, createLoop, createStrings, getPlatform, makeRng, type AudioStats, type InputLog, type StringTable } from '@short/kit';
 import table from '../content/strings.en.json';
 import { newGame, update, type Actions, type GameState } from './game';
 
@@ -38,6 +38,11 @@ function readActions(): Actions {
   return { spin: input.down('spin'), tap: input.pressed('spin'), tilt: keysTilt + input.axis('lx') + pointerTilt };
 }
 
+/* Sound: unlocks itself on the first click, tap or key press (browsers allow nothing before that).
+   This one is made in code, so there is no file to credit; files go through audio.load(). */
+const audio = createAudio();
+audio.define('blip', 0.12, (t) => 0.4 * Math.sin(2 * Math.PI * 660 * t) * Math.exp(-t * 30));
+
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b0b0d);
@@ -71,7 +76,13 @@ function draw(): void {
   prompt.textContent = t('hud.prompt.' + input.device);
 }
 
-const loop = createLoop((dt) => update(state, dt, readActions()), draw, { hz: HZ });
+function step(dt: number): void {
+  for (const e of update(state, dt, readActions())) {
+    if (e.type === 'tap') audio.play('blip', { bus: 'sfx', rate: 1 + 0.05 * (e.count % 5) });
+  }
+}
+
+const loop = createLoop(step, draw, { hz: HZ });
 
 /* The test hook every game exposes. Keep it small and serialisable. */
 const hook = {
@@ -91,6 +102,10 @@ const hook = {
   /** What input looked like at the last step, and which device the HUD is prompting for. */
   input(): { spin: boolean; held: number; device: string; fingers: number; pointer: { x: number; y: number; nx: number; ny: number; active: boolean } } {
     return { spin: input.down('spin'), held: input.held('spin'), device: input.device, fingers: input.fingers, pointer: { ...input.pointer } };
+  },
+  /** The sound graph: unlocked yet, voices started per bus, peak level on the master output. */
+  audio(): AudioStats {
+    return audio.stats();
   },
   record(): void {
     input.record();
