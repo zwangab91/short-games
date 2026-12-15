@@ -4,14 +4,13 @@
 import { DEVICES, gaffOf, p, type DeviceId, type Rate } from './props';
 import type { Verdict } from './run';
 
-/** n choose k as a double. Exact for every n this game uses (looks stay well under 1,000). */
+/** n choose k: exact below 2^53, correctly rounded above (computed in integers). */
 export function comb(n: number, k: number): number {
   if (k < 0 || k > n) return 0;
   k = Math.min(k, n - k);
-  let c = 1;
-  for (let i = 1; i <= k; i++) c = (c * (n - k + i)) / i;
-  // each partial product is itself a binomial coefficient, so below 2^53 it is an exact integer
-  return c < 2 ** 53 ? Math.round(c) : c;
+  let c = 1n;
+  for (let i = 1; i <= k; i++) c = (c * BigInt(n - k + i)) / BigInt(i); // each step is an exact binomial coefficient
+  return Number(c);
 }
 
 /** P(X = k) for X ~ Binomial(n, q). */

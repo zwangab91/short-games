@@ -1031,19 +1031,21 @@ describe('the reveal jar: longRun and jarRounds', () => {
 describe('save, reload and continue', () => {
   const spec = (seed: number) => ({ game: 'house-edge', version: 1, defaults: () => newRun(seed), validate: isRunState });
 
-  /** A seed whose campaign under sensible(10) includes a night restart, so reloads cover it too. */
-  const SEED = (() => {
-    for (let seed = 1; seed < 200; seed++) {
+  /** The first seed whose campaign under sensible(10) includes a night restart, so reloads cover one too. */
+  let restartSeed = 0;
+  function seedWithRestart(): number {
+    for (let seed = 1; !restartSeed && seed < 200; seed++) {
       const t = drive(newRun(seed), sensible(10));
-      if (allEvents(t).some((e) => e.type === 'nightRestart')) return seed;
+      if (allEvents(t).some((e) => e.type === 'nightRestart')) restartSeed = seed;
     }
-    throw new Error('no seed with a restart');
-  })();
+    expect(restartSeed, 'no seed in 1..199 has a night restart under sensible(10)').toBeGreaterThan(0);
+    return restartSeed;
+  }
 
-  async function replayWithReloads(reloadAt: (i: number, s: RunState) => boolean): Promise<{ trace: Trace; reloads: number }> {
+  async function replayWithReloads(seed: number, reloadAt: (i: number, s: RunState) => boolean): Promise<{ trace: Trace; reloads: number }> {
     const policy = sensible(10);
-    const store = createSave<RunState>(memoryKV(), spec(SEED));
-    let s = newRun(SEED);
+    const store = createSave<RunState>(memoryKV(), spec(seed));
+    let s = newRun(seed);
     await store.save(s);
     let reloads = 0;
     const trace: Trace = { actions: [], events: [], states: [], phases: [] };
@@ -1066,10 +1068,13 @@ describe('save, reload and continue', () => {
   }
 
   it('reloading at chosen points (mid-case after looks, before a stamp, in a reveal, at a restart, between nights) gives the same events as an uninterrupted run', async () => {
-    const straight = drive(newRun(SEED), sensible(10));
+    const seed = seedWithRestart();
+    const straight = drive(newRun(seed), sensible(10));
     expect(allEvents(straight).some((e) => e.type === 'nightRestart')).toBe(true);
+    expect(JSON.parse(straight.states.at(-1)!).phase).toBe('done');
     const { trace, reloads } = await replayWithReloads(
-      (i, s) => i === 0 || (s.phase === 'case' && [1, 4, 9].includes(s.current.looks)) || (s.phase !== 'case' && i % 3 === 0) || i % 41 === 0,
+      seed,
+      (i, s) => i === 0 || (s.phase === 'case' && [1, 4, 9, 10].includes(s.current.looks)) || (s.phase !== 'case' && i % 3 === 0) || i % 41 === 0,
     );
     expect(reloads).toBeGreaterThan(30);
     expect(trace.actions).toEqual(straight.actions);
@@ -1078,8 +1083,9 @@ describe('save, reload and continue', () => {
   });
 
   it('reloading before every single action gives the same events as an uninterrupted run', async () => {
-    const straight = drive(newRun(SEED), sensible(10));
-    const { trace, reloads } = await replayWithReloads(() => true);
+    const seed = seedWithRestart();
+    const straight = drive(newRun(seed), sensible(10));
+    const { trace, reloads } = await replayWithReloads(seed, () => true);
     expect(reloads).toBe(straight.actions.length);
     expect(trace.events).toEqual(straight.events);
     expect(trace.states).toEqual(straight.states);

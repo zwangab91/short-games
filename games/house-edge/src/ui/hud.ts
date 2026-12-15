@@ -163,6 +163,7 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
     setText(placardEl, placard(t, cur.device));
     setText(chargeEl, chargeSheet(t, cur.device, cur.gaff));
     setText(tipEl, tipSlip(t, cur.prior, cur.tip));
+    cls(tipEl, 'none', !cur.tip);
     cls(papers, 'dim', s.wick === 0 && s.phase === 'case');
 
     // status

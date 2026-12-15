@@ -80,19 +80,26 @@ describe('comb', () => {
     }
   });
 
-  // KNOWN DISCREPANCY (src/rules/odds.ts, comb): its comment says each partial product is a
-  // binomial coefficient, "so below 2^53 it is an exact integer", and calls it "exact for every n
-  // this game uses". The partial product c * (n - k + i) is formed before the division by i, and it
-  // can pass 2^53 even when the result does not: comb(56, 23) returns 3167295784216201, the true
-  // value is 3167295784216200 (also wrong at (57, 22), (58, 23), (59, 22), (61, 20) ...). The error
-  // is one unit in 1e16 and nothing in the rules calls comb (binomPmf uses logs), so no number the
-  // player sees is affected. Remove .fails once comb is exact or its comment says what it does.
-  it.fails('is exact whenever the true value is below 2^53, as its comment claims (fails at comb(56, 23))', () => {
+  // comb(56, 23) once came out as 3167295784216201 (true value ...200): the partial product passed
+  // 2^53 before the division. These two tests keep that from coming back.
+  it('is exact whenever the true value is below 2^53 (n <= 64, every k)', () => {
     for (let n = 0; n <= 64; n++) {
       for (let k = 0; k <= n; k++) {
         const b = combBig(n, k);
         if (b < 2n ** 53n) expect(comb(n, k)).toBe(Number(b));
       }
+    }
+  });
+
+  it('is the correctly rounded exact value above 2^53 (n up to 1000)', () => {
+    for (const [n, k] of [
+      [56, 28],
+      [64, 32],
+      [100, 50],
+      [230, 115],
+      [1000, 500],
+    ] as const) {
+      expect(comb(n, k)).toBe(Number(combBig(n, k)));
     }
   });
 

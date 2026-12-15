@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit -p .",
-    "smoke": "node test/smoke.cjs"
+    "smoke": "node test/smoke.cjs && node test/smoke-phone.cjs",
+    "spike": "python3 ../../spikes/house-edge-balance/balance.py --check"
   },
   "dependencies": {
     "@short/kit": "*",

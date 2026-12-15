@@ -295,6 +295,10 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
     light.intensity = alive ? 0.9 * flick * gutter * (0.7 + 0.3 * Math.min(1, f.wickFrac * 3)) : 0;
     ambient.intensity = alive ? 0.05 : 0.012;
     waxMat.emissiveIntensity = alive ? 0.35 + 0.2 * flick * gutter : 0.04;
+    // chalk catches the candle; in the dark it is gone with everything else
+    const chalkLight = alive ? Math.min(1, 0.55 + 0.45 * flick * gutter) : 0.03;
+    chalkMat.color.setHex(COL.chalk).multiplyScalar(chalkLight);
+    chalkDim.color.setHex(0xbdb9ae).multiplyScalar(chalkLight);
     eyeL.visible = eyeR.visible = alive || Math.sin(t * 0.7) > 0.6;
 
     // hand: one stump per lost finger, from the little finger inward (the thumb goes last)
