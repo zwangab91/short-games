@@ -33,6 +33,9 @@ describe('pond tuning', () => {
     expect(log.finishedOn!).toBeLessThanOrEqual(POND_TARGETS.finishRuns[1]);
     expect(log.longestWait).toBeLessThanOrEqual(POND_TARGETS.longestWait);
     expect(log.purchases[0]!.run).toBe(1);
+    const aimRun = log.purchases.find((b) => b.family === 'aim')!.run;
+    expect(aimRun).toBeLessThanOrEqual(POND_TARGETS.aimBy);
+    expect(log.finishedOn! - aimRun).toBeGreaterThanOrEqual(POND_TARGETS.runsWithAim);
   });
 
   it('no dead ends: every order of purchases finishes the pond', () => {

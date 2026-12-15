@@ -149,8 +149,9 @@ Tuning tables are valid only for the `dt` they were made with (`docs/water-core.
 than 1.5 and a cost growth of about x3.5 per level rather than x1.6, because each Mass level
 roughly doubles the run-up; the exact numbers are in `spikes/water-big-wave/REPORT.md`. The
 pond's pacing targets, scaled to the slice: finish in 10 to 16 runs, first purchase after run
-1, never more than three runs with neither a purchase nor a new best
-(`POND_TARGETS` in `rules/economy.ts`). `test/economy.test.ts` recomputes the economy from the
+1, never more than three runs with neither a purchase nor a new best, and Aim bought by run 7 with
+at least five runs played with it before the post, because the slice exists to show Aim changing
+how the player thinks (`POND_TARGETS` in `rules/economy.ts`). `test/economy.test.ts` recomputes the economy from the
 physics table and fails if the committed numbers differ, and replays the scripted buyer.
 
 ## 7. Look, sound, controls

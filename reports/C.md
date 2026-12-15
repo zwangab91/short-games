@@ -174,4 +174,11 @@ Done so far:
   rule, the "second and third stones" family is replaced with a second reflector tier
   (`docs/games/02-big-wave.md`, section 5). Table and method: `spikes/water-ref/FOCUS-REPORT.md`.
   `HANDOFF.md` still lists the resonance idea as unverified; that line is not mine to edit.
+- **Aim comes earlier in the pond.** The question C2 puts to you is whether Aim changes how you
+  think, and with C2's tuning the scripted buyer bought it after run 10 of 13, leaving three runs to
+  find out. Two pacing targets were added (Aim by run 7; at least five runs played with it before
+  the post) and the script re-chose the costs: Mass 20, 70, 245; Impact 180, 630; Aim 260. The
+  scripted buyer now buys Aim after run 7 and finishes on run 12; the smoke test's GPU playthrough
+  matches it run for run (all 12 run-ups identical to the CPU sweep). `demos/big-wave.html` is
+  rewritten with this tuning.
 

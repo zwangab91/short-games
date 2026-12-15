@@ -150,6 +150,10 @@ export const POND_TARGETS = {
   longestWait: 3,
   /** The first purchase comes after the first run. */
   firstPurchaseRun: 1,
+  /** Aim, the first idea-upgrade, is bought by this run (the slice exists to show it changing how you play)... */
+  aimBy: 7,
+  /** ...and at least this many runs are played with it before the post. */
+  runsWithAim: 5,
 };
 
 function pacingLoss(p: Physics, e: Economy): number {
@@ -162,6 +166,10 @@ function pacingLoss(p: Physics, e: Economy): number {
   loss += Math.max(0, log.longestWait - (POND_TARGETS.longestWait - 1)) * 40;
   const first = log.purchases[0]?.run ?? 99;
   loss += Math.max(0, first - POND_TARGETS.firstPurchaseRun) * 100;
+  // Aim early enough to be played with
+  const aimRun = log.purchases.find((b) => b.family === 'aim')?.run ?? 99;
+  loss += Math.max(0, aimRun - POND_TARGETS.aimBy) * 30;
+  loss += Math.max(0, POND_TARGETS.runsWithAim - (log.finishedOn - aimRun)) * 30;
   // every purchase made before the finish: the post should be the reward for owning the ideas, not a shortcut
   loss += (e.costs.mass.length + e.costs.impact.length + e.costs.aim.length - log.purchases.length) * 15;
   // spread purchases: no two-run gap longer than 3
