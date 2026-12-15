@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { chalkLines, type DeviceId } from '../rules';
 import { createLowRes, type LowRes } from '../standin/lowres';
-import { createDevice } from './devices';
+import { createDevice } from './placeholder-devices';
 import type { DeviceModel } from './types';
 
 export interface RoomFrame {
@@ -63,8 +63,10 @@ const COL = {
   bandage: 0xd9d0bb,
 };
 
-const SLATE = { x: 0.5, z: -0.2, w: 0.26, h: 0.4, base: 0.03 };
-const STACK = { x: 0.5, z: -0.1, r: 0.034, maxH: 0.33 };
+// The slate stands right behind the stack, so the stack is read against the chalk lines at the
+// same depth; any gap between them would let perspective lift the lines above the chips.
+const STACK = { x: 0.48, z: -0.1, r: 0.034, maxH: 0.33 };
+const SLATE = { x: STACK.x, z: STACK.z - STACK.r - 0.012, w: 0.24, h: 0.38, base: 0.0 };
 const CANDLE = { x: -0.46, z: -0.14, maxH: 0.24, r: 0.028 };
 const MAX_CHIPS = 400;
 
@@ -116,7 +118,9 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
   candle.position.set(CANDLE.x, 0, CANDLE.z);
   const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.012, 16), mat(COL.brass, 0.45, 0.6));
   dish.position.y = 0.006;
-  const wax = new THREE.Mesh(new THREE.CylinderGeometry(CANDLE.r, CANDLE.r * 1.05, 1, 12), mat(COL.tallow, 0.6));
+  // tallow glows a little from the flame inside it; lit only from above, the sides would read black
+  const waxMat = new THREE.MeshStandardMaterial({ color: COL.tallow, roughness: 0.6, emissive: 0x8a5a20, emissiveIntensity: 0.55 });
+  const wax = new THREE.Mesh(new THREE.CylinderGeometry(CANDLE.r, CANDLE.r * 1.05, 1, 12), waxMat);
   const wick = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.012, 4), mat(0x111111));
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
   const flame = new THREE.Mesh(new THREE.ConeGeometry(0.009, 0.034, 8), flameMat);
@@ -130,14 +134,14 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
   // ---- slate with the two chalk lines, and the chip stack in front of it
   const slate = new THREE.Group();
   slate.position.set(SLATE.x, 0, SLATE.z);
-  slate.rotation.y = -0.32;
+  slate.rotation.y = -0.42; // faces the seat
   const board = new THREE.Mesh(new THREE.BoxGeometry(SLATE.w, SLATE.h, 0.012), mat(COL.slate, 0.95));
   board.position.y = SLATE.base + SLATE.h / 2;
   const slateFrame = new THREE.Mesh(new THREE.BoxGeometry(SLATE.w + 0.03, SLATE.h + 0.03, 0.008), mat(COL.wood, 0.8));
   slateFrame.position.set(0, SLATE.base + SLATE.h / 2, -0.006);
   const leg = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.3, 0.02), mat(COL.wood));
-  leg.position.set(0, 0.15, -0.08);
-  leg.rotation.x = 0.35;
+  leg.position.set(0, 0.14, -0.06);
+  leg.rotation.x = 0.3;
   slate.add(slateFrame, board, leg);
   const chalkMat = new THREE.MeshBasicMaterial({ color: COL.chalk });
   const chalkDim = new THREE.MeshBasicMaterial({ color: 0xbdb9ae });
@@ -170,6 +174,7 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
   const chipMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: chipTex, roughness: 0.55 });
   const chips = new THREE.InstancedMesh(chipGeo, chipMat, MAX_CHIPS);
   chips.count = 0;
+  chips.frustumCulled = false; // its bounding sphere would be computed while the stack is empty
   chips.position.set(STACK.x, 0, STACK.z);
   scene.add(chips);
   const tray = new THREE.Mesh(new THREE.CylinderGeometry(STACK.r * 1.5, STACK.r * 1.6, 0.008, 16), mat(COL.brass, 0.5, 0.5));
@@ -178,8 +183,8 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
 
   // ---- your hand: a glove of segments, resting at the front left. Missing fingers are bandaged stumps.
   const hand = new THREE.Group();
-  hand.position.set(-0.3, 0.012, 0.3);
-  hand.rotation.y = 0.5;
+  hand.position.set(-0.2, 0.012, 0.32);
+  hand.rotation.y = 0.35;
   const gloveMat = mat(COL.glove, 0.8);
   const palm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.024, 0.09), gloveMat);
   hand.add(palm);
@@ -252,7 +257,7 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
     }
     chips.instanceMatrix.needsUpdate = true;
     // chalk lines: heights in chips, on the same scale as the stack, measured from the tray
-    const y0 = 0.008;
+    const y0 = 0.008 - SLATE.base;
     honestLine.position.y = y0 + lines.honest * unit;
     crookedLine.position.y = y0 + lines.crooked * unit;
     honestLine.visible = crookedLine.visible = true;
@@ -289,6 +294,7 @@ export function createRoom(canvas: HTMLCanvasElement): Room {
     light.position.y = 0.012 + h + 0.03;
     light.intensity = alive ? 0.9 * flick * gutter * (0.7 + 0.3 * Math.min(1, f.wickFrac * 3)) : 0;
     ambient.intensity = alive ? 0.05 : 0.012;
+    waxMat.emissiveIntensity = alive ? 0.35 + 0.2 * flick * gutter : 0.04;
     eyeL.visible = eyeR.visible = alive || Math.sin(t * 0.7) > 0.6;
 
     // hand: one stump per lost finger, from the little finger inward (the thumb goes last)

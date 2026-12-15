@@ -67,8 +67,9 @@ export function playTimed(
   h: Hands,
   opts: { maxSteps?: number; until?: (c: Controller) => boolean; onStep?: (ev: CtlEvent[]) => void } = {},
 ): CaseTiming[] {
-  const startNight = c.run.night;
-  const until = opts.until ?? ((x: Controller) => x.run.phase === 'nightCleared' || x.run.phase === 'done' || x.run.night !== startNight);
+  // Default: play until the night that is (or is about to be) on the table is cleared.
+  let sawCase = c.run.phase === 'case';
+  const until = opts.until ?? ((x: Controller) => sawCase && (x.run.phase === 'nightCleared' || x.run.phase === 'done'));
   const max = opts.maxSteps ?? 60 * 60 * 60;
   const out: CaseTiming[] = [];
   let caseStart = c.run.phase === 'case' ? c.steps : -1;
@@ -78,10 +79,13 @@ export function playTimed(
     looks = c.run.current.looks;
     const ev = step(c, intentFor(c, h));
     opts.onStep?.(ev);
-    if (was.phase !== 'case' && c.run.phase === 'case') caseStart = c.steps;
     if (was.phase === 'reveal' && c.run.phase !== 'reveal') {
       if (caseStart >= 0) out.push({ night: was.night, attempt: was.attempt, caseIndex: was.caseIndex, seconds: (c.steps - caseStart) / 60, looks });
-      caseStart = c.run.phase === 'case' ? c.steps : -1;
+      caseStart = -1;
+    }
+    if (was.phase !== 'case' && c.run.phase === 'case') {
+      caseStart = c.steps;
+      sawCase = true;
     }
   }
   return out;

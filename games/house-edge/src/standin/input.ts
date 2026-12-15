@@ -39,7 +39,12 @@ export function createInput<A extends string>(canvas: HTMLCanvasElement, binding
   const keys = new Set<string>();
   const mouse = new Set<number>();
   let touches = 0;
+  // Presses that started since the last poll, so a tap shorter than one step is never lost.
+  const keyTaps = new Set<string>();
+  const mouseTaps = new Set<number>();
+  let touchTaps = 0;
   const virt = new Map<A, boolean>();
+  const virtTaps = new Set<A>();
   const now = new Map<A, boolean>();
   const prev = new Map<A, boolean>();
   const heldSteps = new Map<A, number>();
@@ -49,8 +54,10 @@ export function createInput<A extends string>(canvas: HTMLCanvasElement, binding
 
   const onKey = (e: KeyboardEvent, down: boolean) => {
     if (e.repeat) return;
-    if (down) keys.add(e.code);
-    else keys.delete(e.code);
+    if (down) {
+      keys.add(e.code);
+      keyTaps.add(e.code);
+    } else keys.delete(e.code);
     device = 'keyboard';
     if (actions.some((a) => bindings[a].keys?.includes(e.code))) e.preventDefault();
   };
@@ -74,9 +81,11 @@ export function createInput<A extends string>(canvas: HTMLCanvasElement, binding
     move(e);
     if (e.pointerType === 'touch') {
       touches++;
+      touchTaps++;
       device = 'touch';
     } else {
       mouse.add(e.button);
+      mouseTaps.add(e.button);
       device = 'mouse';
     }
   };
@@ -116,15 +125,19 @@ export function createInput<A extends string>(canvas: HTMLCanvasElement, binding
       }
       for (const a of actions) {
         const b = bindings[a];
-        let d = virt.get(a) ?? false;
-        if (!d && b.keys) d = b.keys.some((k) => keys.has(k));
-        if (!d && b.mouse) d = b.mouse.some((m) => mouse.has(m));
-        if (!d && b.touch) d = touches > 0;
+        let d = (virt.get(a) ?? false) || virtTaps.has(a);
+        if (!d && b.keys) d = b.keys.some((k) => keys.has(k) || keyTaps.has(k));
+        if (!d && b.mouse) d = b.mouse.some((m) => mouse.has(m) || mouseTaps.has(m));
+        if (!d && b.touch) d = touches > 0 || touchTaps > 0;
         if (!d && b.pad && pad) d = b.pad.some((p) => !!pad.buttons[PAD_INDEX[p]]);
         prev.set(a, now.get(a) ?? false);
         now.set(a, d);
         heldSteps.set(a, d ? (heldSteps.get(a) ?? 0) + 1 : 0);
       }
+      keyTaps.clear();
+      virtTaps.clear();
+      mouseTaps.clear();
+      touchTaps = 0;
     },
     down: (a) => now.get(a) ?? false,
     pressed: (a) => (now.get(a) ?? false) && !(prev.get(a) ?? false),
@@ -137,6 +150,7 @@ export function createInput<A extends string>(canvas: HTMLCanvasElement, binding
     },
     virtual(a, down) {
       virt.set(a, down);
+      if (down) virtTaps.add(a);
     },
     dispose() {
       window.removeEventListener('keydown', kd);
