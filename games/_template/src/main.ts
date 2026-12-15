@@ -86,8 +86,10 @@ scene.add(key);
 function resize(): void {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  if (low) low.setSize(w, h); // a low-res game ignores the render-scale setting
-  else {
+  if (low) {
+    low.setRenderScale(settings.get().renderScale); // fewer lines on weak hardware (240, 180, 120)
+    low.setSize(w, h);
+  } else {
     // The player's render-scale setting: fewer pixels on weak hardware.
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * settings.get().renderScale);
     renderer.setSize(w, h, false);

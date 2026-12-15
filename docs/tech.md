@@ -221,13 +221,16 @@ Notes for A1:
   the only way in on a phone), `pauseOnHide`, `getGamepads`; the handle adds `describe()` and `dispose()`.
   While open it swallows key events so the game never sees them. In a browser the fullscreen row follows the
   document's real state and is left out where the browser has no fullscreen (iPhone).
-- **Low-res render as built**: `createLowRes` matches the interface above and its handle adds `width`,
-  `height` (internal pixels) and `setInternalHeight(h)`; kit also exports `lowResWidth(h, w, h)`. It sets the
-  renderer's pixel ratio to 1 and its drawing buffer to the internal size (width follows the window's shape),
-  never touches the canvas's CSS size, and sets `image-rendering: pixelated` on the canvas, so the browser does
-  the unfiltered upscale for free. The canvas must be sized by CSS. A low-res game ignores the renderScale
-  setting (the template shows how: `?lowres=240`). `three` is an optional peer dependency of the kit and only
-  its types are imported, so the kit has no runtime dependency on it.
+- **Low-res render as built**: `createLowRes(renderer, internalHeight, opts?)` matches the interface above and
+  its handle adds `width`, `height` and `size` (internal pixels), `setInternalHeight(h)` and `setRenderScale(s)`
+  (the renderScale setting lowers the internal height: 540 lines at 0.75 is 405, never below 120); kit also
+  exports `lowResWidth` and `lowResHeight`. It sets the renderer's pixel ratio to 1 and its drawing buffer to the
+  internal size (width follows the window's shape, and never more lines than the canvas has CSS pixels), never
+  touches the canvas's CSS size, and sets `image-rendering: pixelated` on the canvas, so the browser does the
+  unfiltered upscale for free. The canvas must be sized by CSS. `opts.post = { target, draw }` adds a post pass
+  (dither, vignette): the scene goes into the game's render target, kept at the internal size, then `draw()`
+  puts it on the canvas. The template shows the plain case: `?lowres=240`. `three` is an optional peer
+  dependency of the kit and only its types are imported, so the kit has no runtime dependency on it.
 - **Reels as built**: see section 7.
 
 - Input is polled per step so that a recording replays exactly. `held()` is what House Edge's

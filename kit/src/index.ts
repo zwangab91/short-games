@@ -33,6 +33,6 @@ export {
 } from './settings';
 export { mountPauseMenu, type PauseMenu, type PauseMenuOptions } from './ui/pause';
 export { kitStrings } from './kit-strings';
-export { createLowRes, lowResWidth, type LowRes } from './render';
+export { createLowRes, lowResHeight, lowResWidth, type LowRes, type LowResOptions, type LowResPost } from './render';
 export { selectReel, createReelPlayer, type Reel, type ReelInfo, type ReelPlayer } from './reel';
 export { makeInputLog, type ScriptedStep } from './input';

@@ -229,3 +229,35 @@ wrote the 60 frames in 3 s; frames 0, 20, 35 and 59 checked by eye and identical
 **Not verified:** speed of the low-res pass on a real integrated GPU (it is fewer pixels, so it should only
 help), and real-time reel playback (`?reel=<name>` without `test=1`) under a screen recorder on the owner's
 machine.
+
+## A1 part 4b: createLowRes takes the render scale and a post pass (15 Dec 2026)
+
+Built from House Edge's stand-in, so it can switch without losing anything:
+
+- `low.setRenderScale(s)`: the menu's Resolution setting now lowers the internal height (540 lines: 405 at 75%,
+  270 at 50%; never below 120). **This replaces part 4's advice to ignore renderScale in a low-res game.**
+  In `resize()`: `low.setRenderScale(settings.get().renderScale); low.setSize(innerWidth, innerHeight);`
+- It never draws more lines than the canvas has CSS pixels (as the stand-in did).
+- `low.size` is `{ width, height }`, as in the stand-in; `low.width` / `low.height` still work.
+- A post pass: `createLowRes(renderer, 540, { post: { target, draw } })`. The scene is drawn into `target`
+  (your `WebGLRenderTarget`, which the kit keeps at the internal size), then `draw()` puts it on the canvas.
+
+House Edge, from `src/standin/lowres.ts`: move the dither and vignette material, quad, ortho camera and render
+target into a game file (say `src/view/post.ts`), then
+
+```ts
+import { createLowRes } from '@short/kit';
+const lowres = createLowRes(renderer, INTERNAL_HEIGHT, { post: { target, draw: () => renderer.render(post, cam) } });
+// setRenderScale(s): lowres.setRenderScale(s); resize();   instead of lowres.maxHeight = ...
+// lowres.size, lowres.render(scene, camera), lowres.setSize(w, h) are unchanged
+```
+
+and delete `src/standin/lowres.ts`. Keep `#include <colorspace_fragment>` in the post shader: drawing into a
+target skips three's output colour conversion.
+
+**Verified here:** unit tests for the scale, the clamp, the size object and the post pass's call order; the
+template's `?lowres=240` smoke run now checks that Resolution 75% gives 180 lines while still filling the window.
+The post path was also run once with real three.js in headless Chromium (a temporary invert shader in the
+template, not committed): the inverted image came out at 427x240 with hard pixel edges and no page errors.
+
+**Not verified:** speed on a real GPU.
