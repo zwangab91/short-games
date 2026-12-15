@@ -194,7 +194,7 @@ export function mountPauseMenu(opts: PauseMenuOptions): PauseMenu {
     choice('textScale', TEXT_SCALES);
     toggle('reduceFlashing');
 
-    if (platform.kind === 'steam') {
+    if (platform.kind === 'steam' || platform.desktop) {
       const quit = () => platform.quit();
       rows.push({ id: 'quit', kind: 'button', el: button('quit', quit), label: () => t('kit.pause.quit'), value: () => '', activate: quit });
     }

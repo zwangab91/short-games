@@ -177,5 +177,8 @@ describe('platform', () => {
     p.quit();
     expect(overlay).toBe(true);
     expect(calls).toEqual(['unlock ACH_FIRST_NIGHT', 'score graveyard 12', 'fullscreen true', 'store', 'quit']);
+    expect(p.desktop).toBe(true);
+    expect(p.deck).toBe(false);
+    expect(shellPlatform({ ...bridge, info: { ...bridge.info, steam: false, deck: true } })).toMatchObject({ kind: 'web', desktop: true, deck: true });
   });
 });

@@ -9,6 +9,12 @@ function platformWith(kv = memoryKV(), language = 'en'): Platform {
 }
 
 describe('settings', () => {
+  it('defaults to fullscreen and larger text on a Steam Deck', async () => {
+    const deck = await createSettings({ ...platformWith(), deck: true }, 'demo');
+    expect(deck.get()).toMatchObject({ fullscreen: true, textScale: 1.25 });
+    expect(defaultSettings('en')).toMatchObject({ fullscreen: false, textScale: 1 });
+  });
+
   it('starts from defaults in the platform language, saves changes, and loads them next time', async () => {
     const kv = memoryKV();
     const a = await createSettings(platformWith(kv, 'zh-cn'), 'demo');
