@@ -58,8 +58,31 @@ async function replayCheck(page, check, label, drive) {
   check(same && live.taps > 0 && live.boosted > 0, `a recorded ${label} input log (${steps} steps) replays to the identical snapshot` + (same ? '' : `: live ${JSON.stringify(live)} replay ${JSON.stringify(replayed)}`));
 }
 
+/** Sound: nothing before a gesture; after one, a tap plays a voice on the sfx bus and signal reaches master. */
+async function soundCheck(page, check, gesture) {
+  const quiet = await page.evaluate(() => window.__test.audio());
+  check(!quiet.unlocked && quiet.started === 0, `sound: locked and silent before the first gesture (${quiet.state})`);
+  await gesture();
+  const ok = await page.waitForFunction(() => window.__test.audio().state === 'running', null, { timeout: 5000 }).then(() => true, () => false);
+  check(ok, 'sound: the first gesture unlocks the audio context');
+  await advance(page, 1);
+  const s = await page.evaluate(() => window.__test.audio());
+  check(s.started >= 1 && s.perBus.sfx >= 1, `sound: the tap played a voice on the sfx bus (started ${s.started}, sfx ${s.perBus.sfx})`);
+  const peak = await page.evaluate(async () => {
+    let best = 0;
+    for (let i = 0; i < 40 && best === 0; i++) {
+      await new Promise((r) => setTimeout(r, 10));
+      best = Math.max(best, window.__test.audio().peak);
+    }
+    return best;
+  });
+  check(peak > 0.01, `sound: signal reaches the master output (peak ${peak.toFixed(3)})`);
+  await advance(page, 2); // let the tap's one-step press end before the next check presses again
+}
+
 async function desktopInput(page, check) {
   const vp = page.viewportSize();
+  await soundCheck(page, check, () => page.mouse.click(vp.width / 2, vp.height / 2));
   // Keyboard
   await T(() => window.__test.reset())(page);
   await page.keyboard.down('Space');
@@ -113,6 +136,7 @@ async function desktopInput(page, check) {
 async function phoneInput(page, check) {
   const vp = page.viewportSize();
   const finger = await touch(page);
+  await soundCheck(page, check, () => finger.tap(vp.width / 2, vp.height / 2));
   await T(() => window.__test.reset())(page);
   await finger.down(vp.width * 0.75, vp.height / 2);
   await advance(page, 30);

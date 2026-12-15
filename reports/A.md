@@ -82,3 +82,42 @@ recording replays identically), and the demo file from `file://`. Screenshots ch
 
 **Not verified:** a real gamepad (owner's hardware checklist), a real phone, Safari's touch events, the Steam
 Deck's controls.
+
+## A1, part 2 — audio (15 Dec 2026)
+
+**On main:** `createAudio` from `@short/kit` (`kit/src/audio.ts`): buses `sfx`, `music`, `ambience`, `ui` into a
+master gain; sounds from files or made in code; unlocks itself on the first click, tap or key press. The
+template plays a code-made blip on every tap; its smoke test asserts on the WebAudio graph on desktop, on an
+emulated phone (unlocked by a finger) and in the demo file.
+
+Switching from a stand-in (Dead Air's `src/standin/audio.ts`, Birdie's code-made hit, anything similar):
+
+1. `import { createAudio } from '@short/kit'`; `const audio = createAudio();` once at boot. Delete the stand-in.
+   No unlock code needed: the first `pointerdown`/`touchend`/`keydown`/`click` anywhere unlocks it. (Calling
+   `audio.unlock()` from your own start button is harmless.)
+2. Sound made in code, two ways:
+   - as a buffer: `audio.define('hit', 0.15, (t, i, channel) => sample)` then `audio.play('hit', { bus: 'sfx',
+     volume, rate, pan, loop })`. Deterministic if your function is. Every `play()` option applies.
+   - as live nodes: build them on `audio.ctx` and `connect(audio.input('sfx'))` (or `'ambience'`, `'music'`,
+     `'ui'`), so the player's volume settings and the pause menu reach them. Dead Air's live filter chain
+     belongs here: connect its output to a bus instead of `ctx.destination`.
+3. Files (none tonight): `await audio.load({ coin: 'assets/sfx/coin.ogg' })`, Ogg Vorbis with an `.m4a` copy beside
+   it for Safari; the kit picks. `npm run demo` inlines both copies. A failed file logs an error and stays silent.
+4. Drive sound from rules events, never the reverse. A one-shot asked for before the first gesture is dropped,
+   not queued.
+5. `audio.setPaused(true)` while your pause menu is open (the kit menu will call it for you when it lands).
+6. Smoke tests: expose `audio: () => audio.stats()` on `window.__test` and assert on `started`, `perBus`,
+   `unlocked`, `state` and `peak` (signal at the master output). Headless Chromium renders audio, so `peak > 0`
+   after a sound is a real check that the graph is connected. See `soundCheck` in
+   `games/_template/test/smoke.cjs`.
+
+**Verified here:** 7 unit tests against a fake WebAudio graph (routing source → voice gain → panner → bus →
+master → destination, unlock once on a gesture, one-shots dropped before unlock, loops kept, fades, volume,
+`define()` sample values, `.m4a` choice, data-URL lookup in a demo file, failed loads logged once, pause
+suspends). In headless Chromium: locked and silent before any gesture; a mouse click (desktop), a finger tap
+(emulated Pixel 7) and a click in the `file://` demo each unlock the context, the resulting tap starts one voice
+on the sfx bus, and the master output peaks at 0.395. `tools/demo.mjs` now keeps files that differ only in
+extension (`x.ogg`, `x.m4a`) together.
+
+**Not verified:** that anything sounds right (nobody listened), Safari and iOS unlock behaviour, `.m4a`
+decoding, latency on real hardware, sound in Electron.

@@ -16,7 +16,9 @@ describe('template rules', () => {
 
   it('reads input only through the Actions object', () => {
     const a = newGame(makeRng(7));
-    for (let i = 0; i < 60; i++) update(a, 1 / 60, { spin: true, tap: i === 0, tilt: 1 });
+    const events = [];
+    for (let i = 0; i < 60; i++) events.push(...update(a, 1 / 60, { spin: true, tap: i === 0, tilt: 1 }));
+    expect(events).toEqual([{ type: 'tap', count: 1 }]);
     expect(a.angle).toBeCloseTo(a.speed * 3, 9);
     expect(a.boosted).toBeCloseTo(1, 9);
     expect(a.taps).toBe(1);

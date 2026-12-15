@@ -196,34 +196,50 @@ let inlinedCount = 0;
 let inlinedBytes = 0;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// Files that differ only in extension (coin.ogg and coin.m4a, the Safari copy) travel together: the
+// code names one and the kit's audio loader picks the other where the first cannot play, so both go
+// into window.__shortAssets and the path in the code is left alone for assetUrl() to resolve.
+const stemOf = (r) => r.replace(/\.[^./]+$/, '');
+const groups = new Map();
 for (const file of others) {
-  const r = rel(file);
-  const base = path.basename(r);
+  const k = stemOf(rel(file));
+  if (!groups.has(k)) groups.set(k, []);
+  groups.get(k).push(file);
+}
+for (const files of groups.values()) {
   const text = allText();
-  const literal = new RegExp(`(["'\`(])(?:\\.?/)?${escapeRe(r)}(["'\`)])`, 'g');
-  const byPath = literal.test(text);
-  const byName = !byPath && text.includes(base);
-  if (!byPath && !byName && !flags.has('--all-assets')) {
-    if (base.startsWith('.')) continue;
-    notes.push(`left out ${r} (${fmt(fs.statSync(file).size)}): nothing in the build names it`);
-    continue;
+  const info = files.map((file) => {
+    const r = rel(file);
+    const base = path.basename(r);
+    const literal = new RegExp(`(["'\`(])(?:\\.?/)?${escapeRe(r)}(["'\`)])`, 'g');
+    const byPath = literal.test(text);
+    return { file, r, base, literal, byPath, byName: !byPath && text.includes(base) };
+  });
+  const together = files.length > 1;
+  const groupUsed = info.some((f) => f.byPath || f.byName);
+  for (const f of info) {
+    const wanted = f.byPath || f.byName || (together && groupUsed) || flags.has('--all-assets');
+    if (!wanted) {
+      if (!f.base.startsWith('.')) notes.push(`left out ${f.r} (${fmt(fs.statSync(f.file).size)}): nothing in the build names it`);
+      continue;
+    }
+    const size = fs.statSync(f.file).size;
+    if (size > MAX_ASSET) {
+      problems.push(`${f.r} is ${fmt(size)}, over the 2 MB limit for inlining`);
+      continue;
+    }
+    const url = dataUrl(f.file);
+    inlinedCount++;
+    inlinedBytes += size;
+    if (f.byPath && !together) {
+      const swap = (s) => s.replace(new RegExp(f.literal.source, 'g'), (_w, q1, q2) => q1 + url + q2);
+      html = swap(html);
+      js = js.map(swap);
+      css = css.map(swap);
+    }
+    // Paths built at run time (`'assets/sfx/' + id + '.ogg'`) go through the kit's assetUrl().
+    if (!f.byPath || f.byName || together || flags.has('--all-assets')) assetMap[f.r] = url;
   }
-  const size = fs.statSync(file).size;
-  if (size > MAX_ASSET) {
-    problems.push(`${r} is ${fmt(size)}, over the 2 MB limit for inlining`);
-    continue;
-  }
-  const url = dataUrl(file);
-  inlinedCount++;
-  inlinedBytes += size;
-  if (byPath) {
-    const swap = (s) => s.replace(new RegExp(literal.source, 'g'), (_w, q1, q2) => q1 + url + q2);
-    html = swap(html);
-    js = js.map(swap);
-    css = css.map(swap);
-  }
-  // Paths built at run time (`'assets/sfx/' + id + '.ogg'`) go through the kit's assetUrl().
-  if (!byPath || byName || flags.has('--all-assets')) assetMap[r] = url;
 }
 
 // ---------------------------------------------------------------- 5a. static check for URLs left behind

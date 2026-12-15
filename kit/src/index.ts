@@ -19,3 +19,4 @@ export {
   type Pointer,
   type AxisName,
 } from './input';
+export { createAudio, pickAudioUrl, BUSES, type Audio, type AudioOptions, type AudioStats, type Bus, type PlayOptions, type Voice } from './audio';

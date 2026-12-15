@@ -29,11 +29,19 @@ export function newGame(rng: Rng): GameState {
   return { step: 0, angle: 0, speed: 0.5 + rng.u(), tilt: 0, boosted: 0, taps: 0 };
 }
 
-export function update(s: GameState, dt: number, act: Actions = NO_ACTIONS): void {
+/** What happened this step, for the view and the sound to react to. They never decide anything. */
+export type GameEvent = { type: 'tap'; count: number };
+
+export function update(s: GameState, dt: number, act: Actions = NO_ACTIONS): GameEvent[] {
+  const events: GameEvent[] = [];
   s.step += 1;
   s.angle += s.speed * dt * (act.spin ? 3 : 1);
   if (act.spin) s.boosted += dt;
-  if (act.tap) s.taps += 1;
+  if (act.tap) {
+    s.taps += 1;
+    events.push({ type: 'tap', count: s.taps });
+  }
   const target = Math.max(-1, Math.min(1, act.tilt)) * 0.6;
   s.tilt += (target - s.tilt) * Math.min(1, 8 * dt);
+  return events;
 }
