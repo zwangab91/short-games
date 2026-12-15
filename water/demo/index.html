@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@short/water: pond demo</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #cfe3ea; overflow: hidden; }
+      #view { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
+      #info { position: fixed; left: 14px; top: 10px; color: #12303f; font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace; user-select: none; pointer-events: none; white-space: pre; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="info"></div>
+    <script type="module" src="./demo.ts"></script>
+  </body>
+</html>
