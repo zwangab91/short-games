@@ -189,6 +189,7 @@ export class WaterRef {
     for (let i = 0; i < this.depth.length; i++) this.depth[i] = Math.max(0, level - this.bed[i]!);
     this.fx.fill(0);
     this.fy.fill(0);
+    this.recordHighWater();
   }
 
   /** Add (or with a negative rate, remove) water in a disc, in m^3/s, until cleared. */
