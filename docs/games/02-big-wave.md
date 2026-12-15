@@ -91,7 +91,7 @@ Families, in the order they unlock.
 | **Aim** | Free choice of the drop point; later a preview of where the wavefront goes | Distance to shore and the shape of the bed start to matter |
 | **Reflector** | The player draws wall segments, up to a length budget; a helper snaps them to a parabola focused on the drop | Measured gain x1.3 to x1.5 |
 | **Funnel and dredge** | The player raises banks or lowers the bed along a stroke, up to a volume-of-earth budget | Measured gain x1.2 to x1.6; x2.3 with a reflector |
-| **Second and third stones** | More drops in one run, with a timing bar | **Only if the resonance test passes** (below) |
+| **Reflector, second tier** | A longer wall budget and a second parabola, replacing "second and third stones" | The resonance test failed (below) |
 | **Comforts** | Faster fast-forward, slow motion, instant replay, a ghost line of the best run | No effect on the water |
 
 Rules for the shop:
@@ -102,11 +102,12 @@ Rules for the shop:
   is free.
 - Every stage starts with the previous stage's ideas already owned and their sizes reset.
 
-**Resonance is on trial.** The appealing idea is to pump a basin by dropping stones in rhythm with
-its sloshing. The one timing test run so far showed no gain. Before building the family, extend
-`spikes/water-ref/focus.py`: a closed pond, N equal drops spaced at the basin's sloshing period,
-against the same N drops at once. Keep the family only if four timed drops beat four at once by
-x1.5 or more. Otherwise replace it with a second reflector tier.
+**Resonance: tried and cut (15 December 2026).** The idea was to pump a basin by dropping stones
+in rhythm with its sloshing. `spikes/water-ref/focus.py resonance` measured it in a closed channel
+and a closed pond: four drops timed at every spacing from a quarter to two sloshing periods, and on
+a crest at the drop point, reached 0.39 to 0.51 of the run-up of the same four dropped at once
+(`spikes/water-ref/FOCUS-REPORT.md`). The rule set here was x1.5 or better to keep the family, so
+it is replaced with a second reflector tier.
 
 ## 6. The economy comes from the solver
 
