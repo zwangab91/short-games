@@ -1,0 +1,161 @@
+/* The 3D view: reads the rules' state and the sim's textures, decides nothing. */
+import * as THREE from 'three';
+import { createTerrain, createWaterSurface, setTerrainMarks, type WaterSim } from '@short/water';
+import type { StageDef } from '../rules/stages';
+import type { Splash } from '../sim/setup';
+
+export interface View {
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  resize(w: number, h: number): void;
+  /** Drop marker at a cell; `free` shows it as movable. */
+  setMarker(x: number, y: number, visible: boolean, free: boolean): void;
+  /** The stone: fraction 0 (just released) to 1 (touching the water), or null to hide it. */
+  setStone(splash: Splash | null, fraction: number): void;
+  setFlags(wet: boolean[]): void;
+  setBest(runUp: number | null): void;
+  /** Cell under a pointer in -1..1 coordinates, on the still water plane; null off the pond. */
+  pick(nx: number, ny: number): [number, number] | null;
+  tick(seconds: number): void;
+}
+
+function stoneGeometry(): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(1, 1);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  // squash and dent it a little so it reads as a stone, deterministically
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    const k = 1 + 0.12 * Math.sin(x * 5.1 + y * 3.7) * Math.cos(z * 4.3);
+    p.setXYZ(i, x * k * 1.1, y * k * 0.78, z * k);
+  }
+  g.computeVertexNormals();
+  return g.toNonIndexed();
+}
+
+export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number>): View {
+  const L = stage.cell;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xd7e9ee);
+  scene.fog = new THREE.Fog(0xd7e9ee, 26, 60);
+
+  const terrain = createTerrain(sim, {
+    palette: [0x4f6d63, 0x6f7f62, 0xd8c58f, 0xe4d3a0, 0x9cc06a, 0x77a552, 0x5f8f45],
+    range: [-0.55, 1.1],
+    rock: 0x8f887a,
+    wetDarkness: 0.6,
+  });
+  const water = createWaterSurface(sim, { color: 0x1f6f94, shallowColor: 0x6fd0c8, depthScale: 0.35 });
+  scene.add(terrain, water);
+  scene.add(new THREE.HemisphereLight(0xeaf4ff, 0x6b6450, 1.6));
+  const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
+  sun.position.set(-4, 10, -3);
+  scene.add(sun);
+
+  const height = (x: number, y: number) => bed[Math.round(y) * stage.nx + Math.round(x)]!;
+
+  // the drop marker: a ring on the water
+  const marker = new THREE.Mesh(
+    new THREE.RingGeometry(0.32, 0.42, 40),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  marker.rotation.x = -Math.PI / 2;
+  marker.renderOrder = 2;
+  scene.add(marker);
+
+  const stone = new THREE.Mesh(stoneGeometry(), new THREE.MeshLambertMaterial({ color: 0x8a8378, flatShading: true }));
+  stone.visible = false;
+  scene.add(stone);
+
+  // flags: a pole and a pennant; the last flag is the finish post
+  const flagMeshes = stage.flags.map((f, k) => {
+    const last = k === stage.flags.length - 1;
+    const group = new THREE.Group();
+    const h = height(f.x, f.y);
+    group.position.set(f.x * L, h, f.y * L);
+    if (last) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.4, 8), new THREE.MeshLambertMaterial({ color: 0x7a5a3a, flatShading: true }));
+      post.position.y = 0.7;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.06, 8), new THREE.MeshLambertMaterial({ color: 0xd94a3a }));
+      band.position.y = 0.03;
+      group.add(post, band);
+    } else {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), new THREE.MeshLambertMaterial({ color: 0xf2f2f2 }));
+      pole.position.y = 0.45;
+      const shape = new THREE.BufferGeometry();
+      shape.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0.9, 0, 0, 0.66, 0, 0.36, 0.78, 0]), 3));
+      shape.computeVertexNormals();
+      const pennant = new THREE.Mesh(shape, new THREE.MeshLambertMaterial({ color: 0xd94a3a, side: THREE.DoubleSide }));
+      pennant.name = 'pennant';
+      group.add(pole, pennant);
+    }
+    scene.add(group);
+    return group;
+  });
+
+  const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 120);
+  const cx = (stage.nx - 1) * L;
+  const cz = (stage.ny - 1) * L;
+  camera.position.set(-2.6, 9.4, cz * 0.5 - 6.2);
+  camera.lookAt(cx * 0.62, -0.6, cz * 0.53);
+
+  const raycaster = new THREE.Raycaster();
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -stage.level);
+  let clock = 0;
+  let markerFree = false;
+
+  return {
+    scene,
+    camera,
+    resize(w, h) {
+      camera.aspect = w / h;
+      // keep the whole pond in frame on narrow screens
+      camera.fov = w / h < 1.4 ? 52 : 40;
+      camera.updateProjectionMatrix();
+    },
+    setMarker(x, y, visible, free) {
+      marker.visible = visible;
+      markerFree = free;
+      marker.position.set(x * L, stage.level + 0.03, y * L);
+    },
+    setStone(splash, fraction) {
+      if (!splash) {
+        stone.visible = false;
+        return;
+      }
+      const r = Math.cbrt((3 * splash.volume) / (4 * Math.PI));
+      stone.visible = true;
+      stone.scale.setScalar(r);
+      const top = 7;
+      stone.position.set(splash.cx * L, stage.level + r * 0.6 + top * (1 - fraction * fraction), splash.cy * L);
+      stone.rotation.set(fraction * 2.1, fraction * 1.3, 0.4);
+    },
+    setFlags(wet) {
+      flagMeshes.forEach((g, k) => {
+        const pennant = g.getObjectByName('pennant') as THREE.Mesh | undefined;
+        if (pennant) (pennant.material as THREE.MeshLambertMaterial).color.set(wet[k] ? 0xf2c230 : 0xd94a3a);
+        else {
+          const band = g.children[1] as THREE.Mesh;
+          (band.material as THREE.MeshLambertMaterial).color.set(wet[k] ? 0xf2c230 : 0xd94a3a);
+        }
+      });
+    },
+    setBest(runUp) {
+      setTerrainMarks(terrain, runUp === null ? [] : [{ height: stage.level + runUp, color: 0xffffff, region: stage.targetShore }]);
+    },
+    pick(nx, ny) {
+      raycaster.setFromCamera(new THREE.Vector2(nx, ny), camera);
+      const hit = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+      if (!hit) return null;
+      const x = hit.x / L;
+      const y = hit.z / L;
+      return x >= 0 && y >= 0 && x <= stage.nx - 1 && y <= stage.ny - 1 ? [x, y] : null;
+    },
+    tick(seconds) {
+      clock += seconds;
+      const s = markerFree ? 1 + 0.08 * Math.sin(clock * 5) : 1;
+      marker.scale.setScalar(s);
+    },
+  };
+}
