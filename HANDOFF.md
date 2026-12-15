@@ -201,7 +201,8 @@ In rough order of lead time.
    them.
 9. **Decide**: whether code-drawn visuals written by Claude need Steam's AI disclosure (Valve's text
    does not settle it; `docs/platform.md`), the final prices, launch timing after G3, and whether
-   this repo is public or private (designs in these genres get cloned quickly).
+   this repo is public or private (designs in these genres get cloned quickly). Decided on
+   15 December 2026: public.
 10. **Register for Next Fest by 25 April 2027** if G3 says hold.
 
 ## 8. Verified, and not

@@ -85,10 +85,11 @@ switch to the eyepiece, focus, hold still. The page fills in.
 
 Pure TypeScript in `rules/sky.ts`.
 
-- **When and where.** 15 December 2026, 21:00 Pacific time, at 37 degrees north, 122 degrees
-  west. Computed here on 15 December, the local sidereal time then is about 2 h 31 m, which
-  puts the Pleiades 69 degrees up, the Andromeda Galaxy 69 and the Orion Nebula 30. The script
-  must reproduce this.
+- **When and where.** 15 December 2026, 21:00 Mountain Standard Time, at Flagstaff, Arizona
+  (35.2 degrees north, 111.65 degrees west), a city known for its dark sky. Computed here on
+  15 December, the local sidereal time then is about 2 h 13 m, which puts the Pleiades
+  67 degrees up, the Andromeda Galaxy 71 and the Orion Nebula 27. The script must
+  reproduce this.
 - **Sidereal time.** Greenwich mean sidereal time in degrees is `280.46061837 + 360.98564736629 *
   (JD - 2451545.0)`. Local sidereal time adds the longitude.
 - **Where a star is.** Hour angle is sidereal time minus right ascension; altitude and azimuth
@@ -182,8 +183,8 @@ log), `pointAt(alt, az)` and `state()`.
 ### Tests
 
 - `test/sky.test.ts`: sidereal time against `sky.json`; the Pole Star's altitude within one
-  degree of the latitude; Sirius crossing the meridian 36.3 degrees up; the projection's centre
-  and scale.
+  degree of the latitude; Sirius crossing the meridian 38.1 degrees up; the projection's
+  centre and scale.
 - `test/catalogue.test.ts`: the row count; the brightest star is Sirius near magnitude -1.46;
   every position in range.
 - `test/routes.test.ts`: every hop within the limits above; `targets.ts` equals `sky.json`.
@@ -208,6 +209,6 @@ many finder fields were sparse.
 
 - The catalogue's terms for a game that is sold. Default: use it for the prototype, keep it off
   main, decide before anything ships.
-- Place and date. Default: 37 north, 122 west, tonight.
+- Place and date. Default: Flagstaff, Arizona, on 15 December 2026.
 - Tracking on by default? Default: yes.
 - How dark is the sky: stars to magnitude 4.5 or 5.5 by eye? Default: 5.5.
