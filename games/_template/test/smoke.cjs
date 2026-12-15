@@ -288,11 +288,13 @@ async function lowResChecks(page, check) {
   check(look.rendering === 'pixelated', `scaled up unfiltered (image-rendering: ${look.rendering})`);
   const centre = await page.evaluate(([x, y]) => window.__test.pixel(x, y), [Math.floor(look.w / 2), Math.floor(look.h / 2)]);
   check(centre[0] > 60, `the cube is drawn at low resolution (centre ${centre.slice(0, 3)})`);
-  // The render-scale setting does not apply to a low-res game.
+  // The Resolution setting lowers the internal height: 75% of 240 lines is 180.
   await page.keyboard.press('Escape');
   await page.click('.short-pause [data-id=renderScale]');
-  const after = await page.evaluate(() => [document.querySelector('#view').height, window.__test.settings().renderScale]);
-  check(after[0] === 240 && after[1] !== 1, `changing render scale (now ${after[1]}) leaves the 240 lines alone`);
+  const after = await page.evaluate(() => [document.querySelector('#view').height, document.querySelector('#view').clientHeight, window.__test.settings().renderScale]);
+  check(after[2] === 0.75 && after[0] === 180 && after[1] === 720, `render scale ${after[2]} draws ${after[0]} lines, still filling ${after[1]} CSS px`);
+  await page.click('.short-pause [data-id=renderScale]');
+  await page.click('.short-pause [data-id=renderScale]');
   await page.keyboard.press('Escape');
 }
 
