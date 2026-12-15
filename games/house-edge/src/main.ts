@@ -14,7 +14,9 @@ import {
   type StringTable,
 } from '@short/kit';
 import table from '../content/strings.en.json';
-import { NIGHTS, cloneRun, isRunState, newRun, playNight, PLAYERS, type PlayerId, type RunState, type Verdict } from './rules';
+import { NIGHTS, cloneRun, newRun, playNight, PLAYERS, type PlayerId, type RunState, type Verdict } from './rules';
+import { earned, type AchievementId } from './game/achievements';
+import { saveSpec, type SaveData } from './game/save';
 import { createController, step, TIMING, type Controller, type CtlEvent, type Intent } from './game/controller';
 import { makeHands, median, playTimed, type Style } from './game/drive';
 import { createRoom } from './view/room';
@@ -35,17 +37,7 @@ const platform = getPlatform({ game: 'house-edge' });
 const t = createStrings({ ...kitStrings, ...(table as StringTable) }, (key) => console.error('missing string: ' + key));
 const settings = await createSettings(platform, 'house-edge');
 
-interface SaveData {
-  run: RunState | null;
-  seenReveal: boolean;
-  liveOdds: boolean;
-}
-const store = createSave<SaveData>(platform.kv, {
-  game: 'house-edge',
-  version: 1,
-  defaults: () => ({ run: null, seenReveal: false, liveOdds: false }),
-  validate: (d) => !!d && typeof d === 'object' && ((d as SaveData).run === null || isRunState((d as SaveData).run)),
-});
+const store = createSave<SaveData>(platform.kv, saveSpec);
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const uiRoot = document.querySelector<HTMLDivElement>('#ui')!;
@@ -78,6 +70,9 @@ let ctl: Controller = createController(newRun(seedParam ?? 1));
 let mode: 'title' | 'play' = 'title';
 let paused = false;
 let liveOdds = false;
+let liveOddsUsed = false;
+/** Achievements unlocked this session (the platform keeps the real record). */
+const unlocked = new Set<AchievementId>();
 let pendingTool = false;
 let pendingNext = false;
 const latch = { watch: false, stamp: false };
@@ -88,14 +83,25 @@ let saving: Promise<void> = Promise.resolve();
 let dirty = false;
 function persist(): void {
   dirty = false;
-  const data: SaveData = { run: cloneRun(ctl.run), seenReveal: ctl.seenReveal, liveOdds };
+  const data: SaveData = { run: cloneRun(ctl.run), seenReveal: ctl.seenReveal, liveOdds, liveOddsUsed };
   saving = saving.then(() => store.save(data)).catch((e) => console.warn('save failed', e));
+}
+
+function checkAchievements(): void {
+  for (const a of earned(ctl.run, { liveOddsUsed })) {
+    if (unlocked.has(a)) continue;
+    unlocked.add(a);
+    platform.unlock(a);
+  }
 }
 
 function handle(events: CtlEvent[]): void {
   sound.events(events);
   for (const e of events) {
-    if (e.type === 'rules') dirty = true;
+    if (e.type === 'rules') {
+      dirty = true;
+      checkAchievements();
+    }
     if (e.type === 'phase') {
       latch.watch = true;
       latch.stamp = true;
@@ -191,6 +197,7 @@ function begin(run: RunState, seen: boolean): void {
   persist();
 }
 function startNew(): void {
+  liveOddsUsed = liveOdds;
   const seed = seedParam ?? ((Date.now() ^ (performance.now() * 1000)) >>> 0);
   begin(newRun(seed, nightParam ? { night: nightParam } : {}), ctl.seenReveal);
 }
@@ -206,6 +213,7 @@ function labelRows(): void {
 }
 function toggleLive(): void {
   liveOdds = !liveOdds;
+  if (liveOdds) liveOddsUsed = true;
   labelRows();
   persist();
 }
@@ -273,7 +281,9 @@ const hook = {
       steps: ctl.steps,
       logLength: s.log.length,
       liveOdds,
+      liveOddsUsed,
       paused,
+      achievements: [...unlocked],
     };
   },
   state(): RunState {
@@ -291,6 +301,7 @@ const hook = {
     if (mode === 'title') startNew();
     const log = playNight(ctl.run, policy, makeRng(seedFrom(seed, 'hands', policy)));
     ctl = createController(ctl.run, ctl.seenReveal);
+    checkAchievements();
     persist();
     draw();
     return log;
@@ -343,6 +354,7 @@ const hook = {
 async function boot(): Promise<void> {
   const { data } = await store.load();
   liveOdds = data.liveOdds;
+  liveOddsUsed = data.liveOddsUsed;
   labelRows();
   const saved = data.run && data.run.phase !== 'done' ? data.run : null;
   if (testMode) {

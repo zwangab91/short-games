@@ -178,9 +178,22 @@ withPage(
     check(timed.cases.length >= 3 && timed.median > 5 && timed.median < 120, `scripted hands play a night at real timing (median ${timed.median.toFixed(1)} s over ${timed.cases.length} cases)`);
     check(s.phase === 'nightCleared' || s.phase === 'nightRestart' || s.night > reloaded.night, `the night ends (${s.phase})`);
 
+    check(s.achievements.includes('NIGHT_CLEARED'), `clearing a night unlocks its achievement (${s.achievements.join(', ')})`);
+
     // something is drawn: the candle lights the room
     const [cw, ch] = await page.evaluate(() => window.__test.size());
     check(ch === 540 || ch === h, `renders at the fixed internal height (${cw}x${ch})`);
     void w;
+
+    // the last night to the end: an ending card and the campaign achievement
+    await page.goto(page.url().replace(/\?.*/, '?test=1&seed=5&night=8'));
+    await page.waitForFunction(() => window.__test && window.__test.snapshot().mode === 'play', null, { timeout: 30000 });
+    for (let i = 0; i < 12 && (await snap()).phase !== 'done'; i++) await page.evaluate((k) => window.__test.play('careful', k), i + 1);
+    await adv(30);
+    s = await snap();
+    const endText = await page.evaluate(() => document.querySelector('.card')?.innerText ?? '');
+    check(s.phase === 'done' && /debt is paid/i.test(endText) && /Tables \d+/.test(endText), `Night 8 ends on an ending card (${endText.replace(/\s+/g, ' ').slice(0, 90)})`);
+    check(s.achievements.includes('CAMPAIGN_DONE'), `finishing unlocks the campaign achievement (${s.achievements.join(', ')})`);
+    await page.screenshot({ path: out('ending.png') });
   },
 );

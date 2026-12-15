@@ -253,10 +253,12 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
         setText(cardSub, '');
         setText(cardBtn, t('night.cleared.next'));
       } else {
-        setText(cardKicker, '');
-        setText(cardTitle, t('done.title'));
-        setText(cardBody, t('done.body', { cases: s.log.length, right: marks(s), fingers: s.fingers }));
-        setText(cardSub, '');
+        // two endings: the House never had to sew you back together, or it did
+        const ending = s.restarts === 0 ? 'clean' : 'sewn';
+        setText(cardKicker, t('done.kicker'));
+        setText(cardTitle, t(`done.${ending}.title`));
+        setText(cardBody, t(`done.${ending}.body`));
+        setText(cardSub, t('done.ledger', { cases: s.log.length, right: marks(s), fingers: s.fingers, restarts: s.restarts }));
         setText(cardBtn, t('done.again'));
       }
       cardBtn.disabled = s.phase !== 'done' && !canContinue(c);
