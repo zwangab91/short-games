@@ -1,0 +1,84 @@
+# Session A (kit) — reports
+
+Newest entry at the bottom. Each entry says what is on main and how a game switches to it.
+
+## A0 — demo file tool (15 Dec 2026)
+
+**On main:** `npm run demo -- <game>` writes `demos/<game>.html`, one self-contained page the owner can
+download and double-click. No server, no network.
+
+How to use it from your game:
+
+1. `npm run demo -- <game>` (from the repo root). It runs your own Vite build with everything inlined,
+   opens the result from `file://` in headless Chromium with `?test=1`, and fails if the page requested
+   any URL. It prints the size and warns above 5 MB. Commit `demos/<game>.html`.
+2. Test the demo file with your own smoke checks: `withPage` in `tools/smoke-lib.cjs` now takes
+   `{ file: '<path>.html' }` instead of `{ dir }`. Only the query part of `url` is used
+   (`url: '/?test=1&seed=7'` still works), and any request that is not `data:` or `blob:` fails the run.
+   `games/_template/test/smoke.cjs` shows the pattern: the same test body runs against `dist/` or, with
+   `--file <page>`, against the demo file. Copy that if you want it; nothing changes for you if you don't.
+3. Files under `public/assets/`: a path written in full as a string (`'assets/stars.json'`,
+   `'./assets/x.png'`) is replaced by a `data:` URL. A path built at run time
+   (`'assets/sfx/' + id + '.ogg'`) must go through the new kit export `assetUrl(path)`, which returns the
+   inlined `data:` URL in a demo file and the path unchanged everywhere else. `fetch()` of a `data:` URL
+   works, so `fetch(assetUrl('assets/stars.json'))` is fine. Limit 2 MB per file. Anything imported from
+   code (`import url from './x.png'`, fonts in CSS) is inlined by Vite automatically.
+4. The page carries a Content-Security-Policy that allows only inline code and `data:`/`blob:` URLs, so
+   it cannot reach the network even by mistake. If your game needs a Web Worker, import it with
+   `?worker&inline`; the tool refuses a worker loaded from a file.
+
+Options: `node tools/demo.mjs <game|dir> [--out <file>] [--all-assets] [--no-open] [--quiet]`.
+`--all-assets` inlines every public file even if no string in the build names it.
+
+**Verified here:** `npm run demo -- _template` writes `demos/_template.html` (522 kB); the template's
+smoke test now builds a demo into `games/_template/out/demo.html`, opens it from `file://`, runs the same
+checks as on the HTTP build (steps, seed from the URL, the cube is drawn, HUD from the string table) and
+records no network request. Screenshot `games/_template/out/smoke-demo.png` checked by eye: the cube and HUD
+draw. A throwaway fixture also proved: `fetch('assets/data.json')` and a runtime-built image path load from
+the inlined data; a dynamic `import()` is inlined; a string containing `</script>` and `<!--` survives;
+a referenced 3 MB file fails the tool with a list; a `fetch('https://…')` fails the browser check.
+
+**Not verified:** opening the file on a phone (iOS Safari treats downloaded HTML files differently; the
+owner's hardware check). Audio from a `data:` URL in Safari.
+
+## A1, part 1 — input (15 Dec 2026)
+
+**On main:** `createInput` from `@short/kit` (`kit/src/input.ts`), keyboard, mouse, gamepad and touch, read
+once per fixed step, with recording and replay. The template uses it; its smoke test drives every device.
+
+Switching from a stand-in:
+
+1. Replace `import { createInput } from './standin/input'` (or whatever you called it) with
+   `import { createInput } from '@short/kit'`, and delete `src/standin/input.ts`. The interface is the one in
+   `docs/tech.md` section 5, so code written against it compiles unchanged.
+2. Bind each action once, every device on the same action. Touch is a device like the others:
+   `{ hold: { keys: ['Space'], mouse: [0], pad: ['a'], touch: true } }`. A finger resting on the canvas holds
+   every action bound with `touch: true`; `held('hold')` counts while it rests.
+3. Call `input.poll()` once at the start of every fixed step (first line of your loop's update), then build a
+   plain actions object for your rules from `down`/`pressed`/`released`/`held`/`pointer`/`axis`. Never read
+   `input.device` in rules: it is live, for HUD prompts only. See `games/_template/src/main.ts`, `readActions()`.
+4. Differences from what a stand-in may have assumed: `pointer.x/y` are CSS pixels from the canvas's top-left
+   (use `nx/ny`, -1..1 with y up, for raycasting); `held()` includes the current step; a tap shorter than one
+   step still reads as down for one step; `input.fingers` gives fingers on the canvas; the canvas gets
+   `touch-action: none` and no context menu.
+5. Replays: `input.record()`, then `input.stop()` returns a JSON `InputLog`; `input.play(log)` replays it one
+   frame per `poll()` from the same starting hold state. Expose them on `window.__test` if your smoke test
+   wants a replay check (the template's does: `record`, `stop`, `play`, `reset`).
+6. Smoke tests: `const { withPage, touch, fakeGamepad } = require('../../../tools/smoke-lib.cjs')`.
+   `withPage({ dir, device: 'Pixel 7 landscape' }, ...)` emulates a phone; `const finger = await touch(page)`
+   then `finger.down(x, y)`, `finger.move(x, y)`, `finger.up()`, `finger.tap(x, y)`. `withPage({ before:
+   fakeGamepad })` installs a simulated pad driven by `window.__pad.press('a')`, `.release('a')`,
+   `.stick(lx, ly)`, `.reset()`. `games/_template/test/smoke.cjs` uses all of them.
+
+**Verified here:** 13 unit tests in `kit/test/input.test.ts` (Node, fake event targets): press, hold in steps,
+release, sub-step taps, frozen state between polls, mouse buttons including a chorded right button and release
+outside the canvas, two fingers, pointer maths, gamepad buttons, trigger threshold and dead zone, rebinding,
+focus loss, dispose, and a 90-step recording that starts mid-hold replaying to identical per-step state. In
+headless Chromium the template's smoke test now runs three times: desktop (real keyboard and mouse events
+from Playwright, a simulated gamepad: each reaches the rules, the HUD prompt follows the device, and a
+51-step mixed recording replays to an identical `snapshot()`), an emulated Pixel 7 held landscape (a finger
+resting 30 steps reads `held` 0.5 s, dragging moves the pointer, a quick tap counts once, a 33-step touch
+recording replays identically), and the demo file from `file://`. Screenshots checked by eye.
+
+**Not verified:** a real gamepad (owner's hardware checklist), a real phone, Safari's touch events, the Steam
+Deck's controls.

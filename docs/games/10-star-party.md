@@ -115,7 +115,7 @@ The Yale Bright Star Catalogue, fifth edition: about 9,100 stars to magnitude 6.
 - **Record it.** Add the file to `content/assets.json` with the source, the catalogue's authors
   (Hoffleit and Warren, 1991) and the terms as you found them. `tools/provenance.mjs` accepts a
   fixed list of licences and this one is not on it: do not pick the nearest name. Write an owner
-  question, ask Session A in `qa/inbox.md` to add a value for it, and until then keep the data
+  question, ask Session A in your questions file ("For Session A") to add a value for it, and until then keep the data
   file on your branch only.
 - **The three targets** are not stars. Their positions go in `rules/targets.ts` with the source
   named in a comment: M45 at 3 h 47 m, +24.1 degrees; M42 at 5 h 35 m, -5.4 degrees; M31 at
