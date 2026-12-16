@@ -104,29 +104,36 @@ suggests.
 
 256 x 96 cells of 20 m (5.1 km by 1.9 km), against the spec's 384 x 192. A fjord run is 130
 simulated seconds (1,625 solver steps); the sweep that sets its prices runs 240 set-ups from 15 aim
-points each on the CPU, about 40 minutes on this container's four cores at this size, and the
+points each on the CPU, about 17 minutes on this container's four cores at this size, and the
 browser solves the same grid live. The long axis is what makes it a fjord, and it keeps 5 km of it.
 
 - **Default:** keep 256 x 96.
-- **If you want the spec's size:** the stage definition takes it; the sweep would run for about
-  three hours, and the run would need checking on a Steam Deck first.
+- **If you want the spec's size:** the stage definition takes it; three times the cells and longer
+  runs put the sweep at about an hour, and the live solver would need checking on a Steam Deck
+  first.
 
 ### 11. The fjord's finish is 145.7 m, not 150 m
 
 The finish is the bed height where the tree line starts, at the head of the valley; the valley rises
 300 m over 1.1 km, so the post sits at 145.7 m. Flags at 60.0 m and 103.6 m.
 
-- **Default:** 145.7 m.
-- **If 150 m matters:** move the post one cell up the valley and rerun the sweep (about 40
+The run-up counts along a strip 100 m wide up the valley's axis, where the flags and the trees
+are, not across the whole valley: splash up the valley's steep sides reached 172 m while the post
+at 145.7 m stayed dry, and a score card saying 172 m beside a dry finish would read as a bug.
+
+- **Default:** 145.7 m, scored along the axis.
+- **If 150 m matters:** move the post one cell up the valley and rerun the sweep (about 20
   minutes).
 
 ### 12. The funnel is a fixed shape, like the reflector
 
 The spec's funnel is drawn by the player (raise banks or dredge along a stroke, up to a budget).
-As built it is a helper again: each level stands two walls 60 m high at the head of the fjord,
+As built it is a helper again: each level stands two walls 200 m high at the head of the fjord,
 from a mouth (18, 30 and 42 cells across for levels 1 to 3, 10, 22 and 34 cells out from the
 shoreline) to a throat at the shoreline, then a channel 6 cells wide running up the valley past
-the finish. It does not follow the aim marker: the head of the fjord does not move.
+the finish. It does not follow the aim marker: the head of the fjord does not move. The walls are
+that tall because the biggest falls throw a wave of about 100 m at the head: 60 m walls were
+overtopped and changed the run-up by -10% to +10% (measured), 200 m walls add 30% to 60%.
 
 - **Default:** the fixed funnel, three levels.
 - **If you want drawing now:** same answer as question 7: drawing with a budget and refunds,

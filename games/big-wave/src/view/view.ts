@@ -17,10 +17,13 @@ export interface View {
   /** The Mass level of the stone in play: sets how strongly waves are shaded. */
   setMass(level: number): void;
   /**
-   * Seconds simulated since impact while a run plays, or null between runs. On a stage whose look
-   * has a follow camera, the camera glides to it as the wave travels and back for the next aim.
+   * Called once per rule step (`dt` seconds of game time), with the seconds simulated since impact
+   * while a run plays, or null between runs. On a stage whose look has a follow camera, the camera
+   * glides to it as the wave travels and back for the next aim, at the same pace at any frame rate.
    */
-  setFollow(seconds: number | null): void;
+  follow(seconds: number | null, dt: number): void;
+  /** Put the camera back where the view keeps it, after a test moved it by hand. */
+  resetCamera(): void;
   /** Cell under a pointer in -1..1 coordinates, on the still water plane; null off the pond. */
   pick(nx: number, ny: number): [number, number] | null;
   tick(seconds: number): void;
@@ -231,7 +234,6 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
   // 0 = the aim camera, 1 = the follow camera; `shown` is what the camera was last set to, so a
   // camera moved by hand (the test hook) stays put until the blend changes
   let blend = 0;
-  let goal = 0;
   let shown = 0;
   const lookTarget = new THREE.Vector3();
 
@@ -277,13 +279,18 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
         }
       });
     },
-    setFollow(seconds) {
+    resetCamera() {
+      shown = NaN;
+    },
+    follow(seconds, dt) {
       if (!follow) return;
-      if (seconds === null) goal = 0;
-      else {
+      let goal = 0;
+      if (seconds !== null) {
         const u = Math.min(1, Math.max(0, (seconds - follow.from) / (follow.to - follow.from)));
         goal = u * u * (3 - 2 * u);
       }
+      // toward the head as fast as the wave asks; back to the aim camera over about a second and a half
+      blend = goal >= blend ? goal : Math.max(goal, blend - dt / 1.5);
     },
     setMass(level) {
       const n = look.normalScale;
@@ -306,8 +313,6 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
       clock += seconds;
       const s = markerFree ? 1 + 0.08 * Math.sin(clock * 5) : 1;
       marker.scale.setScalar(s * k);
-      // toward the head as fast as the wave asks; back to the aim camera over about a second and a half
-      blend = goal >= blend ? goal : Math.max(goal, blend - seconds / 1.5);
       if (blend !== shown) {
         shown = blend;
         const e = blend * blend * (3 - 2 * blend);

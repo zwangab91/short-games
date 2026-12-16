@@ -173,9 +173,9 @@ withPage(
           await T(() => window.__test.ui({ type: 'again' }));
           const w = await T(() => window.__test.snapshot().walls);
           check(w.split(':')[1] === '1', `buying the Funnel puts its walls up (${w})`);
-          const cam = await T(() => window.__test.camera([2900, 1200, 960], [4500, 0, 960]));
+          await T(() => window.__test.camera([2900, 1200, 960], [4500, 0, 960]));
           await page.screenshot({ path: out('fjord-funnel.png') });
-          await T(() => window.__test.camera([cam[0], cam[1], cam[2]], [3600, -400, 960]));
+          await T(() => window.__test.cameraAuto());
         }
       }
       console.log(`  ${name}: run | mass impact aim refl funnel | run-up GPU / CPU (m) | earned | spray | flags`);

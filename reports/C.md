@@ -232,5 +232,5 @@ screen (the shading is steepened for small falls, display only); the lake's leng
 5 minutes of watching against the spec's 25 minutes; owner question 3 applies); real GPU speed on a
 160 x 160 grid at dt 40 ms.
 
-Not done in C3 tonight: wall drawing and erasing with refunds, the funnel and dredge tool, the
-fjord.
+The lake merged to main on 16 December 2026 as `208cb48` (pull request #20), with `npm run check`
+and CI green; `demos/big-wave.html` on main has the pond and the lake.

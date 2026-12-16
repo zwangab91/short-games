@@ -310,6 +310,7 @@ function update(): void {
   // the walls follow the aim point between runs (and appear the moment they are bought)
   if (run.phase === 'aim') placeWalls();
   if (run.phase === 'sim' && loop.step % 8 === 0) readLive();
+  cur.view.follow(run.phase === 'sim' || run.phase === 'scoring' ? run.solved * stage.dt : null, STEP);
 }
 
 /* ---- drawing ---- */
@@ -334,7 +335,6 @@ function draw(alpha = 0): void {
   view.setFlags(progress.flags);
   view.setBest(progress.best);
   view.setMass(progress.owned.mass);
-  view.setFollow(run.phase === 'sim' || run.phase === 'scoring' ? run.solved * stage.dt : null);
   view.tick(STEP);
   renderer.render(view.scene, view.camera);
   hud.render({
@@ -431,6 +431,12 @@ const hook = {
     return cur.tuning.hash;
   },
   stats: () => cur.sim.statsNow(cur.stage.targetShore),
+  /** Hand the camera back to the view after camera() moved it. */
+  cameraAuto(): number[] {
+    cur.view.resetCamera();
+    draw();
+    return cur.view.camera.position.toArray();
+  },
   /** Move the camera (metres) for screenshots; returns where it is. */
   camera(pos?: [number, number, number], target?: [number, number, number]): number[] {
     if (pos) cur.view.camera.position.set(...pos);
