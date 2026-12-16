@@ -314,3 +314,23 @@ navigation and file access. The packaged Linux folder is about 300 MB, the Windo
 most uncertain item), a real achievement pop-up, launching from Steam, the Deck switches and which build
 the Deck should run, gamepads in the shell, frame rate on integrated graphics, the phones.
 
+## The demo site on GitHub Pages (16 Dec 2026)
+
+The owner asked for a link to play and said yes to GitHub Pages. Live at
+**https://zwangab91.github.io/short-games/**: an index, then one page per game, each the same single offline
+file `npm run demo` makes. Today: Big Wave, House Edge (its demo cut, Nights 1 to 3, because the site is built
+with `VITE_DEMO=1`) and the template.
+
+- **What gets on it:** every game with a `demos/<game>.html` on main, rebuilt from main's source. Committing your
+  demo file is how your game joins the next update; nothing else to do.
+- **When it updates:** only when the pages workflow is started by hand (GitHub, Actions, pages, Run workflow).
+  Each deploy is the owner's call, so no session starts it without the owner's yes; merging does not redeploy.
+- **A demo cut:** if your spec has one, read `import.meta.env.VITE_DEMO === '1'` as House Edge does
+  (`games/house-edge/src/game/demo.ts`); without one, the site shows your whole build.
+- Locally: `node tools/pages.mjs --out <dir>` builds the same site and opens each page headless.
+
+**Verified:** the site built here, each page opened in headless Chromium with no errors and no network requests
+(House Edge without its Graveyard Shift button, as its demo cut should be); GitHub's deployment of the
+`gh-pages` branch reports success at that address. **Not verified:** loading the live address itself (this
+container cannot reach github.io), and phones.
+

@@ -1,0 +1,51 @@
+name: pages
+
+# Publishes the demo site (tools/pages.mjs: each game in demos/, rebuilt as its demo cut, plus an index)
+# to the gh-pages branch, which GitHub Pages serves at https://<owner>.github.io/<repo>/.
+# Started by hand only (Actions, pages, Run workflow): every deploy is the owner's call (docs/tech.md, section 9).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Every asset recorded and none AI-generated. Not --release: this is a preview the owner chose to
+      # publish with draft text; the release browser demo (A3) needs --release.
+      - run: npm run provenance
+      - run: node tools/pages.mjs --out _site --no-open
+      - name: Push the site to gh-pages
+        run: |
+          if git fetch --depth=1 origin gh-pages:gh-pages; then
+            git worktree add site gh-pages
+          else
+            git worktree add --orphan -b gh-pages site
+          fi
+          find site -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a _site/. site/
+          cd site
+          git add -A
+          url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          if git diff --cached --quiet; then
+            echo "The site is unchanged: $url" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Demos from ${GITHUB_SHA::7}"
+          git push origin gh-pages
+          echo "Deployed: $url (GitHub Pages takes a minute or two to update)" >> "$GITHUB_STEP_SUMMARY"
