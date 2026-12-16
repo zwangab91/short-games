@@ -34,8 +34,9 @@ import {
 } from './rules/progress';
 import { FALL_STEPS, newRun, speedAt, stepRun, type RunAction, type RunState } from './rules/run';
 import { STAGES, stageBed, type StageDef, type StageKey } from './rules/stages';
-import { flagHeight, flagRegion, stageHash, wallsBed } from './sim/setup';
-import { createHud, type UiAction } from './ui/hud';
+import { flagHeight, flagRegion, stageHash, wallBudget, wallsBed } from './sim/setup';
+import { addWall, removeWallNear, WALL_FAMILIES, wallsUsed, type WallFamily } from './sim/walls';
+import { createHud, type UiAction, type WallsModel } from './ui/hud';
 import { createView, type View } from './view/view';
 
 /* URL switches every game supports:
@@ -109,6 +110,11 @@ let scored: Scored | null = null;
 let live: number | null = null;
 let shopOpen = false;
 let showDone = false;
+/**
+ * The wall tools, while their panel is open: the family being drawn, where the wall being drawn
+ * starts (cells), and the cursor on the ground. Null when the panel is closed.
+ */
+let build: { family: WallFamily; start: [number, number] | null; cursor: [number, number] | null } | null = null;
 let lastResult: (RunResult & { drop: [number, number]; mass: number; impact: number }) | null = null;
 const pending: RunAction[] = [];
 let scoring: Promise<void> | null = null;
@@ -122,14 +128,70 @@ function stillWater(): void {
   cur.sim.resetHighWater();
 }
 
-/** Put the walls the player owns in place (the reflector behind the drop point, the funnel at the head), and still the water around them. */
+/**
+ * Put the walls the player owns in place, and still the water around them: each family's drawn
+ * walls, or its helper (the reflector behind the drop point, the funnel at the head).
+ */
 function placeWalls(force = false): void {
   const { reflector, funnel } = progress.owned;
-  const key = reflector > 0 || funnel > 0 ? `${reflector}:${funnel}:${reflector > 0 ? run.drop.join(':') : ''}` : 'plain';
+  const drawn = progress.drawn;
+  const follows = reflector > 0 && !drawn.reflector;
+  const key = reflector > 0 || funnel > 0 ? `${reflector}:${funnel}:${follows ? run.drop.join(':') : ''}:${JSON.stringify(drawn)}` : 'plain';
   if (key === cur.walls && !force) return;
   cur.walls = key;
-  cur.sim.setBed(key === 'plain' ? cur.bed : wallsBed(cur.stage, cur.bed, run.drop, progress.owned));
+  const bed = key === 'plain' ? cur.bed : wallsBed(cur.stage, cur.bed, run.drop, progress.owned, drawn);
+  cur.sim.setBed(bed);
+  cur.view.setGround(bed);
   stillWater();
+}
+
+/** Wall families the player owns a level of on this stage. */
+function ownedWalls(): WallFamily[] {
+  return WALL_FAMILIES.filter((f) => progress.owned[f] > 0);
+}
+
+/**
+ * Finish a wall from `a` to `b` (cells) for the family being drawn. A wall shorter than a cell is a
+ * click: it removes the family's drawn wall nearest that point, if one is close. Returns whether
+ * anything changed.
+ */
+function commitWall(a: [number, number], b: [number, number]): boolean {
+  if (!build) return false;
+  const f = build.family;
+  const s = cur.stage;
+  const list = progress.drawn[f] ?? [];
+  const next = Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.75 ? removeWallNear(list, b[0], b[1]) : addWall(s, list, wallBudget(s, f, progress.owned[f]), a[0], a[1], b[0], b[1]);
+  if (!next) return false;
+  progress.drawn[f] = next;
+  audio.play('buy', { bus: 'ui' });
+  persist();
+  return true;
+}
+
+/** Where the wall being drawn would end if finished at the cursor: short of it when the budget runs out; null if none fits. */
+function wallEnd(): [number, number] | null {
+  if (!build?.start || !build.cursor) return null;
+  const f = build.family;
+  const s = cur.stage;
+  const list = progress.drawn[f] ?? [];
+  const next = addWall(s, list, wallBudget(s, f, progress.owned[f]), build.start[0], build.start[1], build.cursor[0], build.cursor[1]);
+  const w = next?.[next.length - 1];
+  return w ? [w.x1, w.y1] : null;
+}
+
+function wallsModel(): WallsModel {
+  const s = cur.stage;
+  return {
+    open: build !== null,
+    family: build?.family ?? null,
+    rows: ownedWalls().map((f) => ({
+      family: f,
+      used: wallsUsed(s, progress.drawn[f] ?? []),
+      budget: wallBudget(s, f, progress.owned[f]),
+      drawn: progress.drawn[f] !== undefined,
+    })),
+    cell: s.cell,
+  };
 }
 
 /** Move to a stage between runs. Returns false if it is locked or a run is under way. */
@@ -147,6 +209,7 @@ function goTo(k: StageKey, keep = true): boolean {
   lastResult = null;
   shopOpen = false;
   showDone = false;
+  build = null;
   placeWalls(true);
   resize();
   if (keep) persist();
@@ -160,6 +223,8 @@ const input = createInput(
     act: { keys: ['Space', 'Enter'], pad: ['a'] },
     point: { mouse: [0], touch: true },
     shop: { keys: ['KeyS', 'Tab'], pad: ['y'] },
+    walls: { keys: ['KeyW'], pad: ['x'] },
+    erase: { keys: ['Delete', 'Backspace'], pad: ['b'] },
   },
   STEP,
 );
@@ -194,6 +259,23 @@ function applyUi(a: UiAction): void {
       break;
     case 'shop':
       shopOpen = a.open && (run.phase === 'aim' || run.phase === 'card');
+      if (shopOpen) build = null;
+      break;
+    case 'walls':
+      openWalls(a.open);
+      break;
+    case 'wall':
+      if (!build || progress.owned[a.family] < 1) break;
+      if (a.mode === 'draw') {
+        build.family = a.family;
+        build.start = null;
+        break;
+      }
+      // back to the helper, or no walls at all for this family (its whole length free to draw)
+      if (a.mode === 'helper') delete progress.drawn[a.family];
+      else progress.drawn[a.family] = [];
+      build.start = null;
+      persist();
       break;
     case 'continue':
       showDone = false;
@@ -201,6 +283,68 @@ function applyUi(a: UiAction): void {
     case 'stage':
       goTo(a.key);
       break;
+  }
+}
+
+/** Open the wall tools between runs (leaving the score card for a fresh aim), or close them. */
+function openWalls(open: boolean): void {
+  const families = ownedWalls();
+  if (!open || !(run.phase === 'aim' || run.phase === 'card') || !families.length || showDone) {
+    build = null;
+    return;
+  }
+  if (run.phase === 'card') pending.push({ type: 'again' });
+  shopOpen = false;
+  build = { family: families[0]!, start: null, cursor: null };
+}
+
+/**
+ * One step of the wall tools. Mouse and touch: drag to draw a wall, click or tap one to remove it.
+ * Gamepad (and keyboard): the stick moves the cursor, A starts and ends a wall, B removes the one
+ * under the cursor.
+ */
+let lastPointer = '';
+function updateBuild(): void {
+  if (!build) return;
+  const b = build;
+  const s = cur.stage;
+  const p = input.pointer;
+  const pointing = input.device === 'mouse' || input.device === 'touch';
+  const at = `${p.nx}:${p.ny}:${cur.walls}`;
+  if (pointing && p.active && at !== lastPointer) {
+    lastPointer = at;
+    const c = cur.view.pickGround(p.nx, p.ny);
+    if (c) b.cursor = c;
+  }
+  const ax = input.axis('lx');
+  const ay = input.axis('ly');
+  if (ax !== 0 || ay !== 0) {
+    const c = b.cursor ?? [run.drop[0], run.drop[1]];
+    const [dx, dy] = cur.view.stickStep(ax, ay);
+    b.cursor = [Math.min(s.nx - 1, Math.max(0, c[0] + dx * 0.9)), Math.min(s.ny - 1, Math.max(0, c[1] + dy * 0.9))];
+  }
+  if (input.pressed('point') && p.active && !pointerOnUi) {
+    const c = cur.view.pickGround(p.nx, p.ny);
+    if (c) {
+      b.cursor = c;
+      b.start = c;
+    }
+  }
+  if (input.released('point') && b.start) {
+    if (b.cursor) commitWall(b.start, b.cursor);
+    b.start = null;
+  }
+  if (input.pressed('act')) {
+    if (!b.cursor) b.cursor = [run.drop[0], run.drop[1]];
+    else if (!b.start) b.start = b.cursor;
+    else {
+      commitWall(b.start, b.cursor);
+      b.start = null;
+    }
+  }
+  if (input.pressed('erase') && b.cursor) {
+    b.start = null;
+    commitWall(b.cursor, b.cursor);
   }
 }
 
@@ -259,8 +403,13 @@ function update(): void {
   while (uiQueue.length) applyUi(uiQueue.shift()!);
   const canAim = progress.owned.aim > 0;
   const actions: RunAction[] = pending.splice(0);
-  if (input.pressed('shop') && (run.phase === 'aim' || run.phase === 'card')) shopOpen = !shopOpen;
-  if (!shopOpen && !showDone) {
+  if (input.pressed('shop') && (run.phase === 'aim' || run.phase === 'card')) {
+    shopOpen = !shopOpen;
+    if (shopOpen) build = null;
+  }
+  if (input.pressed('walls')) openWalls(build === null);
+  if (build && !shopOpen && !showDone) updateBuild();
+  else if (!shopOpen && !showDone) {
     if (input.pressed('act')) actions.push({ type: run.phase === 'aim' ? 'drop' : run.phase === 'sim' ? 'skip' : 'again' });
     if (input.pressed('point') && input.pointer.active && !pointerOnUi) {
       const cell = cur.view.pick(input.pointer.nx, input.pointer.ny);
@@ -274,7 +423,8 @@ function update(): void {
     const ax = input.axis('lx');
     const ay = input.axis('ly');
     if (canAim && run.phase === 'aim' && (ax !== 0 || ay !== 0)) {
-      actions.push({ type: 'aimAt', x: run.drop[0] + ax * 0.9, y: run.drop[1] - ay * 0.9 });
+      const [dx, dy] = cur.view.stickStep(ax, ay);
+      actions.push({ type: 'aimAt', x: run.drop[0] + dx * 0.9, y: run.drop[1] + dy * 0.9 });
     }
   }
   const before = run.drop;
@@ -282,6 +432,7 @@ function update(): void {
   for (const e of stepRun(run, stage, levels(), canAim, bed, actions, STEP)) {
     switch (e.type) {
       case 'dropped':
+        build = null;
         placeWalls(true);
         live = null;
         shopOpen = false;
@@ -310,7 +461,8 @@ function update(): void {
   // the walls follow the aim point between runs (and appear the moment they are bought)
   if (run.phase === 'aim') placeWalls();
   if (run.phase === 'sim' && loop.step % 8 === 0) readLive();
-  cur.view.follow(run.phase === 'sim' || run.phase === 'scoring' ? run.solved * stage.dt : null, STEP);
+  // while the funnel is being drawn, the camera looks down on the head, where its walls go
+  cur.view.follow(run.phase === 'sim' || run.phase === 'scoring' ? run.solved * stage.dt : build?.family === 'funnel' ? 'build' : null, STEP);
 }
 
 /* ---- drawing ---- */
@@ -335,6 +487,7 @@ function draw(alpha = 0): void {
   view.setFlags(progress.flags);
   view.setBest(progress.best);
   view.setMass(progress.owned.mass);
+  view.setBuild(build?.cursor ? { cursor: build.cursor, start: build.start, end: build.start ? wallEnd() : null } : null);
   view.tick(STEP);
   renderer.render(view.scene, view.camera);
   hud.render({
@@ -342,6 +495,7 @@ function draw(alpha = 0): void {
     goalHeight: flagHeights[flagHeights.length - 1]!,
     stages: (Object.keys(STAGES) as StageKey[]).filter((k) => k !== stage.id && isUnlocked(save, k)),
     next: ((n) => (n && isUnlocked(save, n) ? n : null))(nextStage(stage.id)),
+    walls: wallsModel(),
   });
 }
 
@@ -365,7 +519,12 @@ const hook = {
     return {
       stage: cur.stage.id, phase: run.phase, drop: [...run.drop], solved: run.solved, simSteps: cur.sim.steps, substeps: cur.sim.substeps,
       progress: JSON.parse(JSON.stringify(progress)) as Progress, scored, live, shopOpen, showDone, walls: cur.walls,
+      build: build ? { family: build.family, start: build.start, cursor: build.cursor, end: wallEnd() } : null,
     };
+  },
+  /** Step the rules n times without drawing: scripted play at full speed (game time is still n steps). */
+  steps(n: number): void {
+    loop.advance(n);
   },
   /** Aim (if owned) and drop. Without arguments, drop where the marker is. */
   drop(x?: number, y?: number): void {
@@ -454,9 +613,11 @@ const hook = {
   size(): [number, number] {
     return [renderer.domElement.width, renderer.domElement.height];
   },
-  /** Client coordinates of a cell on the still water, for clicking it. */
-  screenOf(x: number, y: number): [number, number] {
-    const v = new THREE.Vector3(x * cur.stage.cell, cur.stage.level, y * cur.stage.cell).project(cur.view.camera);
+  /** Client coordinates of a cell on the still water (or, with `ground`, on the ground as drawn), for clicking it. */
+  screenOf(x: number, y: number, ground = false): [number, number] {
+    const { stage } = cur;
+    const h = ground ? Math.max(stage.level, cur.sim.getBed()[Math.round(y) * stage.nx + Math.round(x)]!) : stage.level;
+    const v = new THREE.Vector3(x * stage.cell, h, y * stage.cell).project(cur.view.camera);
     const r = canvas.getBoundingClientRect();
     return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height];
   },

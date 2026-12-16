@@ -78,6 +78,8 @@ covers every wall a player can have) and fit tonight.
   funnel tool.
 - **If you want drawing in the demo:** the sweep then has to cover a designer's reference walls
   rather than all walls, as the spec says; about a day.
+- **Update, 16 December:** drawing has landed for the Reflector and the Funnel (see question 14).
+  The helper stays as the default shape of each level, and the tuning still uses it.
 
 ### 8. The lake has a buoy line
 
@@ -138,6 +140,8 @@ overtopped and changed the run-up by -10% to +10% (measured), 200 m walls add 30
 - **Default:** the fixed funnel, three levels.
 - **If you want drawing now:** same answer as question 7: drawing with a budget and refunds,
   with the helper as one way to draw, about a day for both tools.
+- **Update, 16 December:** drawing has landed (question 14). Dredging (lowering the bed) was
+  measured and cut: x0.91 to x1.08 on the fjord (`spikes/water-big-wave/DREDGE.md`).
 
 ### 13. The camera follows the wave in the fjord
 
@@ -149,6 +153,31 @@ cameras.
 
 - **Default:** follow in the fjord only.
 - **Alternatives:** a fixed camera, or a button to switch between the two views.
+
+### 14. Drawing walls: the budget is the helper's length, and the tuning assumes the helper
+
+Players can now draw their own Reflector and Funnel walls between runs (the Walls button, W, or X
+on a pad). How it is built, and the choices taken:
+
+- **The budget is the helper's cell count.** Each owned level buys exactly as much wall as that
+  level's helper uses (on the fjord, 2360 m of Funnel at level 1), so drawing never buys more
+  wall, only a different shape. Buying a level adds its length; taking a wall down returns its
+  length (the spec's "erased for a full refund", paid in wall rather than spray).
+- **Drawn walls replace the helper.** A family stands either on its helper or on what the player
+  drew, never both: drawing the first wall takes the helper down, the Helper button puts it back.
+- **Straight walls only, one cell thick,** the same height as the helper's (10 m for a reflector,
+  200 m for a funnel). No snapping to a parabola: the helper is the parabola.
+- **Banks only.** The spec's dredging (lowering the bed) was measured first and cut: deepening the
+  fjord's foreshore by 40 or 80 m, in three shapes, moved run-up by x0.91 to x1.08, one valley cell
+  either way, for up to 30.8 million m^3 of earth (`spikes/water-big-wave/DREDGE.md`). The spec
+  now says so, next to resonance.
+- **The tuning tables and the scripted buyer still use the helpers.** A player's own walls can do
+  better or worse than the helper; the sweep does not try every drawing. Flags and the finish
+  are measured inside the scored strip, where walls cannot stand, so no wall can score by itself.
+- **Default:** as built. **If you want** a snap-to-parabola assist or curved strokes, say which;
+  each is a few hours. Dredging could come back on a stage with a wide shallow shelf, where
+  deepening matters more than on the fjord's steep foreshore. If you want drawn walls to stay out of the demo, the Walls button
+  can be hidden on the lake in one line.
 
 ## For Session I
 

@@ -6,7 +6,7 @@
    out/post.png (the wetted post, close), out/lake-aim.png, out/lake-wave.png, out/lake-shop.png,
    out/lake-reflector.png (walls behind the drop), out/lake-done.png, out/fjord-aim.png, out/fjord-shop.png,
    out/fjord-wave.png (the follow camera at the head), out/fjord-funnel.png (walls at the head),
-   out/fjord-done.png.
+   out/fjord-done.png, out/fjord-draw.png (a funnel wall being dragged), out/fjord-drawn.png, out/fjord-walls.png (the end).
    Times reported are game time (steps / 60), never headless frame times. */
 const path = require('path');
 const { withPage, fakeGamepad } = require('../../../tools/smoke-lib.cjs');
@@ -20,10 +20,13 @@ const fjordPhysics = require('../content/tuning/fjord.physics.json');
 const fjordTuning = require('../content/tuning/fjord.json');
 
 withPage(
-  { dir: path.join(__dirname, '..', 'dist'), url: '/?test=1&seed=7&fresh=1', viewport: { width: 1280, height: 800 }, before: fakeGamepad, screenshot: out('fjord-done.png') },
+  { dir: path.join(__dirname, '..', 'dist'), url: '/?test=1&seed=7&fresh=1', viewport: { width: 1280, height: 800 }, before: fakeGamepad, screenshot: out('fjord-walls.png') },
   async (page, check) => {
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
     const T = (fn, arg) => page.evaluate(fn, arg);
+    // Wait for the GPU to finish the solver steps queued so far (a blocking read): on software
+    // rendering a screenshot after a long stretch of steps can otherwise outlast its 30 s timeout.
+    const gpuSync = () => T(() => window.__test.stats());
 
     const s0 = await T(() => window.__test.snapshot());
     check(s0.phase === 'aim' && s0.simSteps === 0, 'test mode waits in the aim phase with still water');
@@ -42,6 +45,7 @@ withPage(
     await T(() => window.__test.advance(29 + 70));
     const mid = await T(() => window.__test.snapshot());
     check(mid.phase === 'sim' && mid.simSteps > 0, `the wave runs (${mid.simSteps} solver steps after 70 game steps)`);
+    await gpuSync();
     await page.screenshot({ path: out('wave.png') });
     const [w, h] = await T(() => window.__test.size());
     const px = await T(([x, y]) => window.__test.pixel(x, y), [Math.floor(w / 2), Math.floor(h / 2)]);
@@ -142,11 +146,11 @@ withPage(
         const ref = tun.reference[o.reflector][o.funnel][o.mass][o.impact];
         if (o.aim > 0) await T(([x, y]) => window.__test.drop(x, y), ref.at);
         else await T(() => window.__test.drop());
-        // play it at the normal speed schedule, counting game steps
+        // play it at the normal speed schedule, counting game steps (the solver runs in the rule step; nothing is drawn)
         let n = 0;
         for (; n < 4000; n++) {
           const ph = await T(() => {
-            window.__test.advance(10);
+            window.__test.steps(10);
             return window.__test.snapshot().phase;
           });
           if (ph !== 'falling' && ph !== 'sim') break;
@@ -228,6 +232,7 @@ withPage(
     const lref = lakeTuning.reference[0][0][0][0];
     await T(([x, y]) => window.__test.drop(x, y), lref.at);
     await T(() => window.__test.advance(29 + 200));
+    await gpuSync();
     await page.screenshot({ path: out('lake-wave.png') });
     const lr1 = await T(() => window.__test.finishRun());
     const ltol = lakeTuning.economy.margin * 2 + 1e-6;
@@ -273,6 +278,7 @@ withPage(
     for (let i = 0; i < 400 && (await T(() => window.__test.snapshot().simSteps)) * fjordPhysics.dt < 75; i++) await T(() => window.__test.advance(10));
     const headCam = await T(() => window.__test.camera());
     check(headCam[0] > aimCam[0] + 2000, `the camera follows the wave up the fjord (x ${aimCam[0].toFixed(0)} m to ${headCam[0].toFixed(0)} m)`);
+    await gpuSync();
     await page.screenshot({ path: out('fjord-wave.png') });
     const fr1 = await T(() => window.__test.finishRun());
     const ftol = fjordTuning.economy.margin * 2 + 1e-6;
@@ -286,5 +292,98 @@ withPage(
     await play('fjord', fjordTuning, fjordPhysics);
     await T(() => window.__test.advance(1));
     check((await T(() => window.__test.snapshot())).progress.finished, 'the fjord is marked finished in the save');
+    await page.screenshot({ path: out('fjord-done.png') });
+
+    // ---- drawing walls: the finished fjord owns Reflector 2 and Funnel 1 ----
+    const step = (n = 1) => T((k) => window.__test.advance(k), n);
+    await T(() => window.__test.ui({ type: 'continue' }));
+    await T(() => window.__test.ui({ type: 'again' }));
+    await page.keyboard.down('KeyW');
+    await step();
+    await page.keyboard.up('KeyW');
+    const b0 = await T(() => window.__test.snapshot());
+    check(b0.build && b0.build.family === 'reflector', 'W opens the wall tools, on the Reflector');
+    const panel = (await page.textContent('.bw-walls')) || '';
+    check(/Reflector/.test(panel) && /Funnel/.test(panel) && /helper/i.test(panel), 'the wall panel lists both families, each on its helper');
+    await page.click('.bw-wall-row[data-family="funnel"] [data-mode="draw"]');
+    await step(120);
+    const helperKey = (await T(() => window.__test.snapshot())).walls;
+    const camHead = await T(() => window.__test.camera());
+    check(camHead[0] > 2000, `drawing the Funnel moves the camera over the head (x ${camHead[0].toFixed(0)} m)`);
+    // mouse: drag a wall across the valley below the throat
+    const A = [186, 40];
+    const B = [196, 36];
+    const [ax, ay] = await T(([x, y]) => window.__test.screenOf(x, y, true), A);
+    const [bx, by] = await T(([x, y]) => window.__test.screenOf(x, y, true), B);
+    await page.mouse.move(ax, ay);
+    await step();
+    await page.mouse.down();
+    await step();
+    await page.mouse.move(bx, by, { steps: 4 });
+    await step();
+    const drag = (await T(() => window.__test.snapshot())).build;
+    check(drag.start && drag.end && Math.hypot(drag.start[0] - A[0], drag.start[1] - A[1]) < 1.5, `a drag shows the wall it will build (from ${drag.start && drag.start.map((v) => v.toFixed(1))} to ${drag.end})`);
+    await page.screenshot({ path: out('fjord-draw.png') });
+    await page.mouse.up();
+    await step();
+    const d1 = await T(() => window.__test.snapshot());
+    const w1 = d1.progress.drawn.funnel;
+    check(w1 && w1.length === 1 && Math.hypot(w1[0].x1 - B[0], w1[0].y1 - B[1]) < 1.5, `releasing builds it (${JSON.stringify(w1)})`);
+    check(d1.walls !== helperKey && d1.walls.includes('"funnel"'), 'the drawn wall stands in the bed in place of the helper');
+    const row = (await page.textContent('.bw-wall-row[data-family="funnel"]')) || '';
+    check(/\d+ m of \d+ m/.test(row), `the panel states the funnel's wall used and left ("${row.replace(/\s+/g, ' ').slice(0, 60)}")`);
+    await page.screenshot({ path: out('fjord-drawn.png') });
+    // a click on the wall takes it down again
+    const [cx, cy] = await T(([x, y]) => window.__test.screenOf(x, y, true), [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]);
+    await page.mouse.click(cx, cy);
+    await step(2);
+    check((await T(() => window.__test.snapshot().progress.drawn.funnel.length)) === 0, 'a click on a drawn wall removes it');
+    // gamepad: A starts a wall at the cursor, the stick moves it, A ends it, B removes the one under the cursor
+    await T(() => window.__pad.press('a'));
+    await step();
+    await T(() => window.__pad.release('a'));
+    await T(() => window.__pad.stick(0, -1));
+    await step(10);
+    await T(() => window.__pad.stick(0, 0));
+    await step();
+    await T(() => window.__pad.press('a'));
+    await step();
+    await T(() => window.__pad.release('a'));
+    await step();
+    const g1 = await T(() => window.__test.snapshot());
+    const gw = g1.progress.drawn.funnel;
+    check(gw.length === 1 && gw[0].x1 > gw[0].x0 + 5, `pad: A, the stick up (away from the camera, up the valley) and A build a wall (${JSON.stringify(gw)})`);
+    await T(() => window.__pad.press('b'));
+    await step();
+    await T(() => window.__pad.release('b'));
+    await step();
+    check((await T(() => window.__test.snapshot().progress.drawn.funnel.length)) === 0, 'pad B removes the wall under the cursor');
+    // draw one again, play a run with it, and keep it over a reload
+    await page.mouse.move(ax, ay);
+    await page.mouse.down();
+    await step();
+    await page.mouse.move(bx, by, { steps: 4 });
+    await page.mouse.up();
+    await step(2);
+    check((await T(() => window.__test.snapshot().progress.drawn.funnel.length)) === 1, 'a second drag builds the wall again');
+    await page.keyboard.down('KeyW');
+    await step();
+    await page.keyboard.up('KeyW');
+    check((await T(() => window.__test.snapshot().build)) === null, 'W closes the wall tools');
+    await T(() => window.__test.drop());
+    const rd = await T(() => window.__test.finishRun());
+    check(rd && Number.isFinite(rd.runUp), `a run plays with the drawn wall standing (run-up ${rd && rd.runUp.toFixed(1)} m)`);
+    const keep = JSON.stringify((await T(() => window.__test.snapshot())).progress.drawn);
+    await T(() => new Promise((r) => setTimeout(r, 200)));
+    await page.goto(page.url().replace('&fresh=1', ''));
+    await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+    const rb = await T(() => window.__test.snapshot());
+    check(rb.stage === 'fjord' && rb.progress.drawn.funnel.length === 1 && JSON.stringify(rb.progress.drawn) === keep && rb.walls.includes('"funnel"'), `a reload keeps the drawn walls standing (${keep})`);
+    // Helper puts the funnel's own shape back
+    await T(() => window.__test.ui({ type: 'walls', open: true }));
+    await T(() => window.__test.ui({ type: 'wall', family: 'funnel', mode: 'helper' }));
+    const hb = await T(() => window.__test.snapshot());
+    check(hb.progress.drawn.funnel === undefined && !hb.walls.includes('"funnel"'), 'Helper puts the funnel helper back');
+    await T(() => window.__test.ui({ type: 'walls', open: false }));
   },
 );

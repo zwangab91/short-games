@@ -116,8 +116,8 @@ Families, in the order they unlock.
 | **Mass** | Splash volume, about x2 per level, about 8 levels per stage | The obvious one; diminishing by design |
 | **Impact** | A tighter, taller mound for the same volume (smaller radius, never under 2 cells) | More energy per litre |
 | **Aim** | Free choice of the drop point; later a preview of where the wavefront goes | Distance to shore and the shape of the bed start to matter |
-| **Reflector** | The player draws wall segments, up to a length budget; a helper snaps them to a parabola focused on the drop | Measured gain x1.3 to x1.5. As built (C3): the helper alone, no free drawing yet. Each level is a longer parabola (half-width 8, 13, 18 cells) with its focus on the drop point and its vertex 5 cells behind, opening toward the beach, 10 m above the water; it follows the aim marker (owner question 7). Best run-up at full Mass and Impact, from the buoy line: x1.05, x1.12, x1.29 by level |
-| **Funnel and dredge** | The player raises banks or lowers the bed along a stroke, up to a volume-of-earth budget | Measured gain x1.2 to x1.6; x2.3 with a reflector. As built (C3, the fjord): a fixed helper, no drawing yet (owner question 12). Two walls 200 m high converge from a mouth on the water (18, 30, 42 cells across by level, 10, 22, 34 cells out) to a throat 6 cells wide at the shoreline, then run on up the valley past the finish as a channel. Best run-up at full Mass and Impact: x1.24, x1.44, x1.55 by level without the reflector, x1.36, x1.45, x1.54 with its third level. Walls 60 m high were overtopped by the biggest falls and changed the run-up by -10% to +10% |
+| **Reflector** | The player draws wall segments, up to a length budget; a helper snaps them to a parabola focused on the drop | Measured gain x1.3 to x1.5. As built (C3): a helper, and drawing (see "Drawing walls" below). Each level is a longer parabola (half-width 8, 13, 18 cells) with its focus on the drop point and its vertex 5 cells behind, opening toward the beach, 10 m above the water; it follows the aim marker (owner question 7). Best run-up at full Mass and Impact, from the buoy line: x1.05, x1.12, x1.29 by level |
+| **Funnel and dredge** | The player raises banks or lowers the bed along a stroke, up to a volume-of-earth budget | Measured gain x1.2 to x1.6; x2.3 with a reflector. As built (C3, the fjord): a fixed helper, and drawing (see "Drawing walls" below). Dredging was measured and cut (below). Two walls 200 m high converge from a mouth on the water (18, 30, 42 cells across by level, 10, 22, 34 cells out) to a throat 6 cells wide at the shoreline, then run on up the valley past the finish as a channel. Best run-up at full Mass and Impact: x1.24, x1.44, x1.55 by level without the reflector, x1.36, x1.45, x1.54 with its third level. Walls 60 m high were overtopped by the biggest falls and changed the run-up by -10% to +10% |
 | **Reflector, second tier** | A longer wall budget and a second parabola, replacing "second and third stones" | The resonance test failed (below) |
 | **Comforts** | Faster fast-forward, slow motion, instant replay, a ghost line of the best run | No effect on the water |
 
@@ -129,12 +129,37 @@ Rules for the shop:
   is free.
 - Every stage starts with the previous stage's ideas already owned and their sizes reset.
 
+**Drawing walls (as built, C3).** Each owned level of the Reflector or the Funnel is a budget of
+wall: exactly as many cells as that level's helper covers, shown as metres (cells times the cell
+size). By level, the lake's Reflector is 78, 153 and 234 m; the fjord's Reflector 540, 1060 and
+1620 m and its Funnel 2360, 3160 and 3960 m. Between runs the Walls button (W, or
+X on a pad) opens a panel with a row per owned family: Draw, Helper, Clear. While a family is
+being drawn, a drag with the mouse or a finger lays a straight wall one cell thick (the same line
+the helpers are built from) with a ribbon showing what will stand; a wall longer than what is left
+is shortened from the far end, in red past the point where the budget runs out. A click or tap on
+a drawn wall takes it down and gives its length back. On a pad the stick moves a cursor (up is
+away from the camera), A starts and ends a wall, B takes down the wall under the cursor. A family
+with drawn walls stands on those in place of its helper (a drawn reflector no longer follows the
+aim marker); Helper puts the helper back; Clear leaves the family with no wall and its whole
+budget free. Walls never stand on the scored strip, and every flag is measured inside it, so water
+on a wall top never counts. Drawing the Funnel moves the camera over the head of the fjord. The
+tuning tables and the scripted buyer use the helpers: drawn walls are the player's own design and
+can do better or worse.
+
 **Resonance: tried and cut (15 December 2026).** The idea was to pump a basin by dropping stones
 in rhythm with its sloshing. `spikes/water-ref/focus.py resonance` measured it in a closed channel
 and a closed pond: four drops timed at every spacing from a quarter to two sloshing periods, and on
 a crest at the drop point, reached 0.39 to 0.51 of the run-up of the same four dropped at once
 (`spikes/water-ref/FOCUS-REPORT.md`). The rule set here was x1.5 or better to keep the family, so
 it is replaced with a second reflector tier.
+
+**Dredging: tried and cut (16 December 2026).** The other half of "Funnel and dredge" lowers the
+bed along a stroke. `spikes/water-big-wave/dredge.mjs` measured it on the fjord before anyone built
+it: the foreshore (from 150 m deep up to the shoreline) deepened by 40 or 80 m along the axis,
+beside it (a lens), or across, at mid and full Mass, with and without the funnel and the reflector
+(`spikes/water-big-wave/DREDGE.md`). Run-up moved by x0.914 to x1.082, one valley cell either way,
+and the best case moved 13.8 million m^3 of earth, about two fifths of the biggest rockslide. The
+Funnel's banks give x1.24 to x1.55. The family keeps its banks and drops the dredge.
 
 ## 6. The economy comes from the solver
 
@@ -222,6 +247,8 @@ games/big-wave/src/
   rules/progress.ts   currency, owned levels, bests, purchases: pure, unit-tested
   rules/run.ts        the run as a state machine: aim, falling, simulating, settling, scored
   sim/setup.ts        turns stage + owned upgrades + terrain edits into WaterSim calls
+  rules/drawn.ts      the walls a player drew, as the save holds them (as built)
+  sim/walls.ts        drawn walls: cells, budgets, shortening to fit, erasing (as built)
   view/               terrain, water, objects, camera, flags, the best-run marker
   ui/                 shop, score card, stage card
   main.ts
@@ -237,11 +264,11 @@ games/big-wave/src/
   the score card waits for the read that follows the final step.
 - GPU results differ slightly between machines. Compare against finish lines and flags with a
   margin of half a cell of height, and show run-up rounded to the stage's display precision.
-- Save (version 3 since the fjord): the stage being played and one record per stage reached
-  (spray, owned levels, best, flags, runs, aim point). Version 1 saves (the pond alone) and version 2
-  saves (no Funnel family) migrate, one version at a time. Terrain
-  edits join it when drawing does. The water itself is never saved; a run in flight is abandoned
-  on quit.
+- Save (version 4 since drawing): the stage being played and one record per stage reached
+  (spray, owned levels, best, flags, runs, aim point, drawn walls per family). Version 1 saves (the
+  pond alone), version 2 saves (no Funnel family) and version 3 saves (no drawn walls) migrate, one
+  version at a time; a family absent from `drawn` stands on its helper. The water itself is never
+  saved; a run in flight is abandoned on quit.
 - `window.__test` adds `drop(x, y)`, `finishRun()` (steps to the end with no rendering between),
   `lastRun()`, `stage(key)` (travel, as the buttons do) and `restore(save)` (load a save in memory,
   for screenshots of later stages).
@@ -250,8 +277,12 @@ games/big-wave/src/
 
 Tests:
 
-- `test/progress.test.ts`: buying, flags, the finish, save and load, the version 1 and version 2
-  migrations, stage unlocks up to the fjord (refunds come with drawing).
+- `test/progress.test.ts`: buying, flags, the finish, save and load, the version 1, 2 and 3
+  migrations, drawn walls saved and checked on load, stage unlocks up to the fjord.
+- `test/walls.test.ts`: a level's wall budget is the helper's cell count; a wall that fits is
+  placed whole, one that does not is shortened and never over budget; crossing walls pay once for
+  shared cells; walls never stand on the scored strip and every flag is inside it; erasing frees
+  the cells; drawn walls replace the helper for their family only; saved records are checked.
 - `test/setup.test.ts`, for every stage: each upgrade level produces the solver inputs the shop
   says it does; dt is stable for the biggest splash and the depth guard trips before it is not; the
   stage hash ignores display and pacing fields. Also the lake's buoy line, the reflector walls, the
@@ -267,11 +298,15 @@ Tests:
   click past the buoy line, the lake's shop, a lake run against the sweep, a reload that comes back
   to the lake, and the scripted player finishing the lake; then the done card's button to the
   fjord, the fjord's shop, a fjord run against the sweep with the camera following the wave and
-  coming back, and the scripted player finishing the fjord. Screenshots: out/aim.png,
+  coming back, and the scripted player finishing the fjord; then the wall tools on the finished
+  fjord: W opens them, a mouse drag builds a funnel wall with its preview, a click takes it down,
+  the pad's A, stick and A build one and B takes it down, a run plays with a drawn wall, a reload
+  keeps it, and Helper puts the helper back. Screenshots: out/aim.png,
   out/wave.png, out/card.png, out/shop.png, out/pause.png, out/smoke.png (the pond's done card),
   out/post.png, out/lake-aim.png, out/lake-shop.png, out/lake-wave.png, out/lake-reflector.png,
   out/lake-done.png, out/fjord-aim.png, out/fjord-shop.png, out/fjord-wave.png,
-  out/fjord-funnel.png, out/fjord-done.png.
+  out/fjord-funnel.png, out/fjord-done.png, out/fjord-draw.png, out/fjord-drawn.png,
+  out/fjord-walls.png.
 
 ## 9. Milestones
 

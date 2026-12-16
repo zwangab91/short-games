@@ -100,10 +100,10 @@ describe('progress', () => {
     const { data, source } = await store.load();
     expect(source).toBe('main');
     expect(data.current).toBe('pond');
-    expect(data.stages.pond).toEqual({ ...v1, owned: { mass: 3, impact: 1, aim: 1, reflector: 0, funnel: 0 } });
+    expect(data.stages.pond).toEqual({ ...v1, owned: { mass: 3, impact: 1, aim: 1, reflector: 0, funnel: 0 }, drawn: {} });
   });
 
-  it('a version 2 save (pond and lake, no Funnel) migrates to version 3 with nothing lost', async () => {
+  it('a version 2 save (pond and lake, no Funnel) migrates to the current version with nothing lost', async () => {
     const kv = memoryKV();
     const pond = { stage: 'pond', spray: 12, owned: { mass: 4, impact: 2, aim: 1, reflector: 0 }, best: 0.5, flags: [true, true, true], runs: 12, finished: true, aim: [96, 58], earned: 3000 };
     const lake = { stage: 'lake', spray: 340, owned: { mass: 2, impact: 1, aim: 1, reflector: 2 }, best: 4.1, flags: [true, false, false], runs: 8, finished: false, aim: [86, 64], earned: 1200 };
@@ -115,8 +115,37 @@ describe('progress', () => {
     expect(source).toBe('main');
     expect(data).toEqual({
       current: 'lake',
-      stages: { pond: { ...pond, owned: { ...pond.owned, funnel: 0 } }, lake: { ...lake, owned: { ...lake.owned, funnel: 0 } } },
+      stages: { pond: { ...pond, owned: { ...pond.owned, funnel: 0 }, drawn: {} }, lake: { ...lake, owned: { ...lake.owned, funnel: 0 }, drawn: {} } },
     });
+  });
+
+  it('a version 3 save (helpers only) migrates to version 4 with no walls drawn, so every helper still stands', async () => {
+    const kv = memoryKV();
+    const lake = { stage: 'lake', spray: 340, owned: { mass: 2, impact: 1, aim: 1, reflector: 2, funnel: 0 }, best: 4.1, flags: [true, false, false], runs: 8, finished: false, aim: [86, 64], earned: 1200 };
+    const pond = { ...newProgress(POND), finished: true } as Record<string, unknown>;
+    delete pond.drawn;
+    const v3 = { current: 'lake', stages: { pond, lake } };
+    await createSave(kv, { game: 'big-wave', version: 3, defaults: () => v3 }).save(v3);
+    const store = createSave<SaveData>(kv, { game: 'big-wave', version: SAVE_VERSION, defaults: newSave, migrate: migrateSave, validate: validateSave });
+    const { data, source } = await store.load();
+    expect(source).toBe('main');
+    expect(data.stages.lake).toEqual({ ...lake, drawn: {} });
+    expect(data.stages.pond!.drawn).toEqual({});
+  });
+
+  it('drawn walls are saved and loaded; a wall outside the grid or a family that does not exist is refused', async () => {
+    const kv = memoryKV();
+    const store = createSave<SaveData>(kv, { game: 'big-wave', version: SAVE_VERSION, defaults: newSave, migrate: migrateSave, validate: validateSave });
+    const d = newSave();
+    d.stages.pond!.finished = true;
+    enterStage(d, 'lake');
+    d.stages.lake!.owned.reflector = 1;
+    d.stages.lake!.drawn = { reflector: [{ x0: 40, y0: 60, x1: 40, y1: 75 }] };
+    await store.save(d);
+    expect((await store.load()).data).toEqual(d);
+    expect(validateProgress({ ...d.stages.lake!, drawn: { reflector: [{ x0: 40, y0: 60, x1: 400, y1: 75 }] } })).toBe(false);
+    expect(validateProgress({ ...d.stages.lake!, drawn: { moat: [] } })).toBe(false);
+    expect(validateProgress({ ...d.stages.lake!, drawn: { reflector: [{ x0: 40, y0: NaN, x1: 4, y1: 5 }] } })).toBe(false);
   });
 
   it('the lake opens when the pond is finished, with Aim owned and its own spray', () => {

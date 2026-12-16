@@ -4,6 +4,7 @@
    leftover spray would buy half the lake. */
 import { flagWet, sprayFor, startOwned, type Economy, type Family, type Owned, type RunResult } from './economy';
 import { STAGES, type StageDef, type StageKey } from './stages';
+import { validDrawn, type Drawn } from './drawn';
 
 export interface Progress {
   stage: StageKey;
@@ -19,6 +20,8 @@ export interface Progress {
   aim: [number, number] | null;
   /** Everything ever earned. */
   earned: number;
+  /** Walls the player drew, per family; a family not listed stands as its helper. */
+  drawn: Drawn;
 }
 
 /** The whole save: the stage being played and a record per stage reached. */
@@ -27,10 +30,10 @@ export interface SaveData {
   stages: Partial<Record<StageKey, Progress>>;
 }
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export function newProgress(stage: StageDef): Progress {
-  return { stage: stage.id, spray: 0, owned: startOwned(stage), best: null, flags: Array(stage.flags.length).fill(false), runs: 0, finished: false, aim: null, earned: 0 };
+  return { stage: stage.id, spray: 0, owned: startOwned(stage), best: null, flags: Array(stage.flags.length).fill(false), runs: 0, finished: false, aim: null, earned: 0, drawn: {} };
 }
 
 export function newSave(): SaveData {
@@ -39,7 +42,8 @@ export function newSave(): SaveData {
 
 /**
  * One version at a time (the kit chains them). Version 1 held the pond's record alone, without the
- * Reflector family; version 2 had no Funnel family.
+ * Reflector family; version 2 had no Funnel family; version 3 had no drawn walls (every wall family
+ * stood as its helper, which is what an empty `drawn` means).
  */
 export function migrateSave(data: unknown, from: number): unknown {
   if (from === 1) {
@@ -49,7 +53,13 @@ export function migrateSave(data: unknown, from: number): unknown {
   if (from === 2) {
     const s = data as { current: StageKey; stages: Record<string, Progress & { owned: Omit<Owned, 'funnel'> }> };
     const stages: Partial<Record<StageKey, Progress>> = {};
-    for (const [k, p] of Object.entries(s.stages)) stages[k as StageKey] = { ...p, owned: { ...p.owned, funnel: 0 } };
+    for (const [k, p] of Object.entries(s.stages)) stages[k as StageKey] = { ...p, owned: { ...p.owned, funnel: 0 } } as Progress;
+    return { current: s.current, stages };
+  }
+  if (from === 3) {
+    const s = data as { current: StageKey; stages: Record<string, Omit<Progress, 'drawn'>> };
+    const stages: Partial<Record<StageKey, Progress>> = {};
+    for (const [k, p] of Object.entries(s.stages)) stages[k as StageKey] = { ...p, drawn: {} };
     return { current: s.current, stages } satisfies SaveData;
   }
   return data;
@@ -68,7 +78,8 @@ export function validateProgress(d: unknown): d is Progress {
     Array.isArray(p.flags) &&
     p.flags.length === STAGES[p.stage].flags.length &&
     Number.isInteger(p.runs) &&
-    typeof p.finished === 'boolean'
+    typeof p.finished === 'boolean' &&
+    validDrawn(STAGES[p.stage], p.drawn)
   );
 }
 

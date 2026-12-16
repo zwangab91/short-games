@@ -5,6 +5,7 @@ import { FAMILIES, type Economy, type Family } from '../rules/economy';
 import { canBuy, nextCost, type Progress, type Scored } from '../rules/progress';
 import type { RunState } from '../rules/run';
 import type { StageDef, StageKey } from '../rules/stages';
+import type { WallFamily } from '../sim/walls';
 
 export type UiAction =
   | { type: 'drop' }
@@ -13,7 +14,19 @@ export type UiAction =
   | { type: 'buy'; family: Family }
   | { type: 'shop'; open: boolean }
   | { type: 'continue' }
-  | { type: 'stage'; key: StageKey };
+  | { type: 'stage'; key: StageKey }
+  | { type: 'walls'; open: boolean }
+  | { type: 'wall'; family: WallFamily; mode: 'draw' | 'helper' | 'clear' };
+
+/** The wall tools: one row per wall family the player owns a level of. */
+export interface WallsModel {
+  open: boolean;
+  /** The family the pointer draws for, while open. */
+  family: WallFamily | null;
+  rows: { family: WallFamily; used: number; budget: number; drawn: boolean }[];
+  /** Metres per cell, to state budgets in metres of wall. */
+  cell: number;
+}
 
 export interface HudModel {
   stage: StageDef;
@@ -35,6 +48,7 @@ export interface HudModel {
   stages: StageKey[];
   /** The stage after this one, if it is open. */
   next: StageKey | null;
+  walls: WallsModel;
 }
 
 /** Families the stage sells: the ones with levels to buy. */
@@ -64,15 +78,18 @@ export function createHud(root: HTMLElement, t: Translate, send: (a: UiAction) =
   const prompt = el('div', 'bw-prompt', root);
   const buttons = el('div', 'bw-buttons', root);
   const dropBtn = el('button', 'bw-btn bw-main', buttons);
+  const wallsBtn = el('button', 'bw-btn bw-walls-btn', buttons);
   const shopBtn = el('button', 'bw-btn', buttons);
   const card = el('div', 'bw-card', root);
   const shop = el('div', 'bw-shop', root);
   const doneCard = el('div', 'bw-card bw-done', root);
   const travel = el('div', 'bw-travel', root);
+  const walls = el('div', 'bw-shop bw-walls', root);
 
   dropBtn.addEventListener('click', () => send({ type: dropBtn.dataset.act as 'drop' | 'skip' | 'again' }));
   shopBtn.addEventListener('click', () => send({ type: 'shop', open: shopBtn.dataset.open !== '1' }));
-  for (const b of [dropBtn, shopBtn]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
+  wallsBtn.addEventListener('click', () => send({ type: 'walls', open: wallsBtn.dataset.open !== '1' }));
+  for (const b of [dropBtn, shopBtn, wallsBtn]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
 
   let last = '';
   return {
@@ -81,7 +98,7 @@ export function createHud(root: HTMLElement, t: Translate, send: (a: UiAction) =
       return target instanceof Element && !!target.closest('.bw-card, .bw-shop, .bw-buttons, .bw-travel');
     },
     render(m: HudModel): void {
-      const key = JSON.stringify([m.stage.id, m.progress, m.run.phase, m.run.drop, m.device, m.live === null ? null : Math.round(m.live * 100), m.speed, m.shopOpen, m.scored, m.done, m.stages, m.next]);
+      const key = JSON.stringify([m.stage.id, m.progress, m.run.phase, m.run.drop, m.device, m.live === null ? null : Math.round(m.live * 100), m.speed, m.shopOpen, m.scored, m.done, m.stages, m.next, m.walls]);
       if (key === last) return;
       last = key;
       const p = m.progress;
@@ -100,7 +117,8 @@ export function createHud(root: HTMLElement, t: Translate, send: (a: UiAction) =
 
       const stone = t('stone.' + m.stage.id + '.' + p.owned.mass);
       const aim = p.owned.aim > 0;
-      if (phase === 'aim') prompt.textContent = t((aim ? 'prompt.aim.' : 'prompt.drop.') + m.device, { stone, place: t('place.' + m.stage.id) });
+      if (m.walls.open) prompt.textContent = t('walls.prompt.' + m.device);
+      else if (phase === 'aim') prompt.textContent = t((aim ? 'prompt.aim.' : 'prompt.drop.') + m.device, { stone, place: t('place.' + m.stage.id) });
       else if (phase === 'sim') prompt.textContent = t('prompt.watch.' + m.device);
       else if (phase === 'scoring') prompt.textContent = t('prompt.scoring');
       else prompt.textContent = '';
@@ -110,7 +128,11 @@ export function createHud(root: HTMLElement, t: Translate, send: (a: UiAction) =
       dropBtn.dataset.act = act;
       dropBtn.textContent = act ? t('button.' + act) : '';
       dropBtn.style.visibility = act ? 'visible' : 'hidden';
-      dropBtn.disabled = m.shopOpen && act !== 'skip';
+      dropBtn.disabled = (m.shopOpen || m.walls.open) && act !== 'skip';
+      wallsBtn.textContent = t('button.walls');
+      wallsBtn.dataset.open = m.walls.open ? '1' : '0';
+      wallsBtn.style.display = (phase === 'aim' || phase === 'card') && m.walls.rows.length && !m.shopOpen ? '' : 'none';
+      wallsBtn.classList.toggle('bw-on', m.walls.open);
       shopBtn.textContent = t('button.shop');
       shopBtn.dataset.open = m.shopOpen ? '1' : '0';
       shopBtn.style.visibility = phase === 'aim' || phase === 'card' ? 'visible' : 'hidden';
@@ -180,6 +202,34 @@ export function createHud(root: HTMLElement, t: Translate, send: (a: UiAction) =
         const close = el('button', 'bw-btn bw-close', shop);
         close.textContent = t('button.close');
         close.addEventListener('click', () => send({ type: 'shop', open: false }));
+      }
+
+      // wall tools: draw a family's walls, go back to its helper, or clear it
+      walls.style.display = m.walls.open ? 'block' : 'none';
+      if (m.walls.open) {
+        walls.innerHTML = `<div class="bw-shop-head">${t('walls.title')}</div><div class="bw-row-line">${t('walls.line')}</div>`;
+        for (const r of m.walls.rows) {
+          const row = el('div', 'bw-row bw-wall-row', walls);
+          row.dataset.family = r.family;
+          const info = el('div', 'bw-row-info', row);
+          const status = r.drawn
+            ? t('walls.used', { used: Math.round(r.used * m.walls.cell), budget: Math.round(r.budget * m.walls.cell) })
+            : t('walls.helper.on');
+          info.innerHTML = `<div class="bw-row-name">${t('shop.' + r.family + '.name')}</div><div class="bw-row-level">${status}</div>`;
+          const tools = el('div', 'bw-wall-tools', row);
+          for (const mode of ['draw', 'helper', 'clear'] as const) {
+            const b = el('button', 'bw-btn bw-small', tools);
+            b.dataset.mode = mode;
+            b.textContent = t('walls.' + mode);
+            if (mode === 'draw') b.classList.toggle('bw-on', m.walls.family === r.family);
+            if (mode === 'helper') b.disabled = !r.drawn;
+            if (mode === 'clear') b.disabled = r.drawn && r.used === 0;
+            b.addEventListener('click', () => send({ type: 'wall', family: r.family, mode }));
+          }
+        }
+        const done = el('button', 'bw-btn bw-close', walls);
+        done.textContent = t('walls.done');
+        done.addEventListener('click', () => send({ type: 'walls', open: false }));
       }
     },
   };

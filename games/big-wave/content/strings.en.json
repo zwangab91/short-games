@@ -402,5 +402,60 @@
     "text": "This browser cannot run the water. It needs WebGL2 with floating-point render targets, which most desktop browsers have.",
     "by": "ai-draft",
     "note": "Shown instead of the game when the GPU cannot run the solver."
+  },
+  "button.walls": {
+    "text": "Walls",
+    "by": "ai-draft",
+    "note": "Opens the wall tools, between runs."
+  },
+  "walls.title": {
+    "text": "Walls",
+    "by": "ai-draft"
+  },
+  "walls.line": {
+    "text": "Draw your own walls with the length each level buys, or let the helper stand. Removing a wall gives its length back.",
+    "by": "ai-draft"
+  },
+  "walls.used": {
+    "text": "{used} m of {budget} m drawn",
+    "by": "ai-draft",
+    "note": "{used} and {budget}: metres of wall."
+  },
+  "walls.helper.on": {
+    "text": "The helper stands",
+    "by": "ai-draft"
+  },
+  "walls.draw": {
+    "text": "Draw",
+    "by": "ai-draft"
+  },
+  "walls.helper": {
+    "text": "Helper",
+    "by": "ai-draft",
+    "note": "Puts the helper shape back in place of drawn walls."
+  },
+  "walls.clear": {
+    "text": "Clear",
+    "by": "ai-draft"
+  },
+  "walls.done": {
+    "text": "Done",
+    "by": "ai-draft"
+  },
+  "walls.prompt.mouse": {
+    "text": "Drag to build a wall · Click a wall to remove it",
+    "by": "ai-draft"
+  },
+  "walls.prompt.keyboard": {
+    "text": "Drag to build a wall · Click a wall to remove it",
+    "by": "ai-draft"
+  },
+  "walls.prompt.touch": {
+    "text": "Drag to build a wall · Tap a wall to remove it",
+    "by": "ai-draft"
+  },
+  "walls.prompt.gamepad": {
+    "text": "Stick: move · A: start and end a wall · B: remove · X: done",
+    "by": "ai-draft"
   }
 }
