@@ -342,6 +342,9 @@ Checks run for drawing (16 December 2026, in this container):
 |---|---|
 | `npx vitest run games/big-wave` | 63 tests pass: budgets equal the helpers, walls shortened to fit and never over budget, crossing walls pay once, never on the scored strip, every flag inside it, erasing frees the cells, drawn walls replace their family's helper only, saved walls checked, version 3 to 4 migration |
 | `npm run smoke -w games/big-wave` | The earlier checks plus 15 for the wall tools on the finished fjord: W opens them, a mouse drag builds a Funnel wall with its preview, a click takes it down, pad A, stick, A builds one and B takes it down, a run plays with a drawn wall, a reload keeps it, Helper restores the helper |
+| GPU against the CPU sweep | Still identical on every scripted run of all three stages (worst difference 0.0000 m); the scripted player finishes on the buyer's run (12, 14, 15) |
+| `npm run check` | Passes: 320 unit tests in 31 files, content check, every build and every smoke test, in 1 min 55 s here (8 min 39 s before: the scripted play now steps the rules without drawing; game time per run is unchanged at 6.0, 23.3 and 39.0 s). PR #22's CI had taken 19.5 of its 20 minutes |
+| `demos/big-wave.html` | Rebuilt (637 kB); opened from disk with no network requests; a reflector wall drawn on the lake in it |
 
 Screenshots (smoke test): `fjord-draw.png` (a wall being dragged, with the panel),
 `fjord-drawn.png` (the wall standing, 380 m of 2360 m used), `fjord-walls.png`.
