@@ -14,14 +14,28 @@ import {
 } from '@short/kit';
 import { WaterSim } from '@short/water';
 import table from '../content/strings.en.json';
-import tuning from '../content/tuning/pond.json';
+import lakeTuning from '../content/tuning/lake.json';
+import pondTuning from '../content/tuning/pond.json';
 import { type Economy, type Family, type RunResult } from './rules/economy';
-import { buy, newProgress, score, SAVE_VERSION, validateProgress, type Progress, type Scored } from './rules/progress';
+import {
+  buy,
+  enterStage,
+  isUnlocked,
+  migrateSave,
+  newSave,
+  nextStage,
+  SAVE_VERSION,
+  score,
+  validateSave,
+  type Progress,
+  type SaveData,
+  type Scored,
+} from './rules/progress';
 import { FALL_STEPS, newRun, speedAt, stepRun, type RunAction, type RunState } from './rules/run';
-import { POND, stageBed } from './rules/stages';
-import { flagHeight, flagRegion, stageHash } from './sim/setup';
+import { STAGES, stageBed, type StageDef, type StageKey } from './rules/stages';
+import { flagHeight, flagRegion, reflectorBed, stageHash } from './sim/setup';
 import { createHud, type UiAction } from './ui/hud';
-import { createView } from './view/view';
+import { createView, type View } from './view/view';
 
 /* URL switches every game supports:
      ?seed=123   fixed seed (Big Wave has no randomness in play; kept for the shared contract)
@@ -37,11 +51,16 @@ const platform = getPlatform({ game: 'big-wave' });
 // One t() for the game's lines and the kit's pause menu.
 const t = createStrings({ ...kitStrings, ...(table as StringTable) }, (key) => console.error('missing string: ' + key));
 const settings = await createSettings(platform, 'big-wave');
-const stage = POND;
-const bed = stageBed(stage);
-const econ = tuning.economy as Economy;
-const flagHeights = stage.flags.map((f) => flagHeight(stage, bed, f));
-if (tuning.hash !== stageHash(stage)) console.error('content/tuning/pond.json was made for a different pond: rerun spikes/water-big-wave');
+
+/** A stage's tuning table, made by spikes/water-big-wave from the reference solver. */
+interface Tuning {
+  hash: number;
+  economy: unknown;
+  /** reference[reflector][mass][impact]: the buyer's run at those levels. */
+  reference: { at: number[]; runUp: number; flags: (number | null)[] }[][][];
+  buyer: { finishedOn: number | null; purchases: { run: number; family: Family }[] };
+}
+const TUNING: Record<StageKey, Tuning> = { pond: pondTuning as Tuning, lake: lakeTuning as Tuning };
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const uiRoot = document.querySelector<HTMLDivElement>('#ui')!;
@@ -51,21 +70,40 @@ if (!WaterSim.supported(renderer)) {
   throw new Error('WebGL2 float render targets unavailable');
 }
 
-const sim = new WaterSim(renderer, {
-  nx: stage.nx, ny: stage.ny, cell: stage.cell, dt: stage.dt, friction: stage.friction, wetDepth: stage.wetDepth, guardDepth: stage.guardDepth,
-});
-sim.setBed(bed);
-function stillWater(): void {
-  sim.fillToLevel(stage.level);
-  sim.resetHighWater();
+/* ---- the stage being played: its terrain, table, solver and scene. Switching stages throws the
+   whole record away and builds the next one; nothing in it outlives the stage. ---- */
+interface Playing {
+  stage: StageDef;
+  bed: Float64Array;
+  econ: Economy;
+  tuning: Tuning;
+  flagHeights: number[];
+  sim: WaterSim;
+  view: View;
+  /** What the solver's bed holds now: plain, or reflector walls at a drop point. */
+  walls: string;
 }
-stillWater();
-const view = createView(sim, stage, bed);
+
+function load(k: StageKey): Playing {
+  const stage = STAGES[k];
+  const bed = Float64Array.from(stageBed(stage));
+  const tuning = TUNING[k];
+  if (tuning.hash !== stageHash(stage)) console.error(`content/tuning/${k}.json was made for a different ${k}: rerun spikes/water-big-wave`);
+  const sim = new WaterSim(renderer, {
+    nx: stage.nx, ny: stage.ny, cell: stage.cell, dt: stage.dt, friction: stage.friction, wetDepth: stage.wetDepth, guardDepth: stage.guardDepth,
+  });
+  sim.setBed(bed);
+  const view = createView(sim, stage, bed);
+  return { stage, bed, econ: tuning.economy as Economy, tuning, flagHeights: stage.flags.map((f) => flagHeight(stage, bed, f)), sim, view, walls: '' };
+}
 
 /* ---- state ---- */
-const saves = createSave<Progress>(platform.kv, { game: 'big-wave', version: SAVE_VERSION, defaults: () => newProgress(stage.flags.length), validate: validateProgress });
-let progress: Progress = newProgress(stage.flags.length);
-let run: RunState = newRun(stage, null);
+const saves = createSave<SaveData>(platform.kv, { game: 'big-wave', version: SAVE_VERSION, defaults: newSave, validate: validateSave, migrate: migrateSave });
+let save: SaveData = newSave();
+let cur: Playing = load(save.current);
+/** The current stage's record, inside `save`. */
+let progress: Progress = save.stages[save.current]!;
+let run: RunState = newRun(cur.stage, null);
 let scored: Scored | null = null;
 let live: number | null = null;
 let shopOpen = false;
@@ -75,7 +113,43 @@ const pending: RunAction[] = [];
 let scoring: Promise<void> | null = null;
 
 function persist(): void {
-  void saves.save(progress).catch(() => {});
+  void saves.save(save).catch(() => {});
+}
+
+function stillWater(): void {
+  cur.sim.fillToLevel(cur.stage.level);
+  cur.sim.resetHighWater();
+}
+
+/** Put the reflector walls (if owned) behind the drop point, and still the water around them. */
+function placeWalls(force = false): void {
+  const lv = progress.owned.reflector;
+  const key = lv > 0 ? `${lv}:${run.drop[0]}:${run.drop[1]}` : 'plain';
+  if (key === cur.walls && !force) return;
+  cur.walls = key;
+  cur.sim.setBed(lv > 0 ? reflectorBed(cur.stage, cur.bed, run.drop, lv) : cur.bed);
+  stillWater();
+}
+
+/** Move to a stage between runs. Returns false if it is locked or a run is under way. */
+function goTo(k: StageKey, keep = true): boolean {
+  if (!(run.phase === 'aim' || run.phase === 'card') || scoring || !enterStage(save, k)) return false;
+  if (k !== cur.stage.id) {
+    cur.view.dispose();
+    cur.sim.dispose();
+    cur = load(k);
+  }
+  progress = save.stages[k]!;
+  run = newRun(cur.stage, progress.owned.aim > 0 ? progress.aim : null);
+  scored = null;
+  live = null;
+  lastResult = null;
+  shopOpen = false;
+  showDone = false;
+  placeWalls(true);
+  resize();
+  if (keep) persist();
+  return true;
 }
 
 /* ---- input: one action set, every device ---- */
@@ -112,7 +186,7 @@ function applyUi(a: UiAction): void {
       if (!shopOpen || a.type === 'skip') pending.push({ type: a.type });
       break;
     case 'buy':
-      if ((run.phase === 'aim' || run.phase === 'card') && buy(econ, progress, a.family)) {
+      if ((run.phase === 'aim' || run.phase === 'card') && buy(cur.econ, progress, a.family)) {
         audio.play('buy', { bus: 'ui' });
         persist();
       }
@@ -122,6 +196,9 @@ function applyUi(a: UiAction): void {
       break;
     case 'continue':
       showDone = false;
+      break;
+    case 'stage':
+      goTo(a.key);
       break;
   }
 }
@@ -134,6 +211,7 @@ function levels() {
 function requestScore(): void {
   const drop: [number, number] = [run.drop[0], run.drop[1]];
   const lv = levels();
+  const { sim, stage } = cur;
   const reads = [sim.stats(stage.targetShore), ...stage.flags.map((f) => sim.stats(flagRegion(stage, f)))];
   scoring = Promise.all(reads).then(([shore, ...flags]) => {
     const result: RunResult = {
@@ -150,7 +228,9 @@ let liveBusy = false;
 function readLive(): void {
   if (liveBusy) return;
   liveBusy = true;
+  const { sim, stage } = cur;
   void sim.stats(stage.targetShore).then((s) => {
+    if (sim !== cur.sim) return void (liveBusy = false);
     live = s.highestWetBed - stage.level;
     liveBusy = false;
   });
@@ -182,7 +262,7 @@ function update(): void {
   if (!shopOpen && !showDone) {
     if (input.pressed('act')) actions.push({ type: run.phase === 'aim' ? 'drop' : run.phase === 'sim' ? 'skip' : 'again' });
     if (input.pressed('point') && input.pointer.active && !pointerOnUi) {
-      const cell = view.pick(input.pointer.nx, input.pointer.ny);
+      const cell = cur.view.pick(input.pointer.nx, input.pointer.ny);
       if (cell && (run.phase === 'aim' || run.phase === 'card')) {
         if (run.phase === 'card') actions.push({ type: 'again' });
         if (canAim) actions.push({ type: 'aimAt', x: cell[0], y: cell[1] });
@@ -197,10 +277,11 @@ function update(): void {
     }
   }
   const before = run.drop;
+  const { sim, stage, bed, econ, flagHeights } = cur;
   for (const e of stepRun(run, stage, levels(), canAim, bed, actions, STEP)) {
     switch (e.type) {
       case 'dropped':
-        stillWater();
+        placeWalls(true);
         live = null;
         shopOpen = false;
         break;
@@ -225,6 +306,8 @@ function update(): void {
   if (run.drop !== before && canAim) {
     progress.aim = [run.drop[0], run.drop[1]];
   }
+  // the walls follow the aim point between runs (and appear the moment they are bought)
+  if (run.phase === 'aim') placeWalls();
   if (run.phase === 'sim' && loop.step % 8 === 0) readLive();
 }
 
@@ -235,7 +318,7 @@ function resize(): void {
   // the player's render-scale setting: fewer pixels on weak hardware
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * settings.get().renderScale);
   renderer.setSize(w, h, false);
-  view.resize(w, h);
+  cur.view.resize(w, h);
 }
 window.addEventListener('resize', resize);
 settings.onChange(resize);
@@ -243,16 +326,20 @@ resize();
 
 function draw(alpha = 0): void {
   const canAim = progress.owned.aim > 0;
+  const { view, stage, econ, flagHeights } = cur;
   view.setMarker(run.drop[0], run.drop[1], run.phase === 'aim' || run.phase === 'card', canAim);
   if (run.phase === 'falling' && run.splash) view.setStone(run.splash, Math.min(1, (run.t + alpha) / FALL_STEPS));
   else view.setStone(null, 0);
   view.setFlags(progress.flags);
   view.setBest(progress.best);
+  view.setMass(progress.owned.mass);
   view.tick(STEP);
   renderer.render(view.scene, view.camera);
   hud.render({
     stage, econ, progress, run, device: input.device, live, speed: speedAt(stage, run.clock), shopOpen, scored, done: showDone,
     goalHeight: flagHeights[flagHeights.length - 1]!,
+    stages: (Object.keys(STAGES) as StageKey[]).filter((k) => k !== stage.id && isUnlocked(save, k)),
+    next: ((n) => (n && isUnlocked(save, n) ? n : null))(nextStage(stage.id)),
   });
 }
 
@@ -274,8 +361,8 @@ const hook = {
   },
   snapshot() {
     return {
-      phase: run.phase, drop: [...run.drop], solved: run.solved, simSteps: sim.steps, substeps: sim.substeps,
-      progress: JSON.parse(JSON.stringify(progress)) as Progress, scored, live, shopOpen, showDone,
+      stage: cur.stage.id, phase: run.phase, drop: [...run.drop], solved: run.solved, simSteps: cur.sim.steps, substeps: cur.sim.substeps,
+      progress: JSON.parse(JSON.stringify(progress)) as Progress, scored, live, shopOpen, showDone, walls: cur.walls,
     };
   },
   /** Aim (if owned) and drop. Without arguments, drop where the marker is. */
@@ -315,19 +402,42 @@ const hook = {
   settings(): Settings {
     return settings.get();
   },
-  economy: econ,
-  reference: tuning.reference,
-  physicsHash: tuning.hash,
-  stats: () => sim.statsNow(stage.targetShore),
+  /** Replace the save in memory (for screenshots of later stages); false if it does not validate. */
+  restore(data: SaveData): boolean {
+    if (!validateSave(data) || !(run.phase === 'aim' || run.phase === 'card')) return false;
+    save = JSON.parse(JSON.stringify(data)) as SaveData;
+    const ok = goTo(save.current, false);
+    draw();
+    return ok;
+  },
+  /** Move to a stage, as the travel buttons do; false if it is locked or a run is under way. */
+  stage(k: StageKey): boolean {
+    const ok = goTo(k);
+    draw();
+    return ok;
+  },
+  get economy(): Economy {
+    return cur.econ;
+  },
+  get reference(): Tuning['reference'] {
+    return cur.tuning.reference;
+  },
+  get buyer(): Tuning['buyer'] {
+    return cur.tuning.buyer;
+  },
+  get physicsHash(): number {
+    return cur.tuning.hash;
+  },
+  stats: () => cur.sim.statsNow(cur.stage.targetShore),
   /** Move the camera (metres) for screenshots; returns where it is. */
   camera(pos?: [number, number, number], target?: [number, number, number]): number[] {
-    if (pos) view.camera.position.set(...pos);
-    if (target) view.camera.lookAt(...target);
+    if (pos) cur.view.camera.position.set(...pos);
+    if (target) cur.view.camera.lookAt(...target);
     draw();
-    return view.camera.position.toArray();
+    return cur.view.camera.position.toArray();
   },
   pixel(x: number, y: number): number[] {
-    renderer.render(view.scene, view.camera);
+    renderer.render(cur.view.scene, cur.view.camera);
     const gl = renderer.getContext();
     const px = new Uint8Array(4);
     gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -338,7 +448,7 @@ const hook = {
   },
   /** Client coordinates of a cell on the still water, for clicking it. */
   screenOf(x: number, y: number): [number, number] {
-    const v = new THREE.Vector3(x * stage.cell, stage.level, y * stage.cell).project(view.camera);
+    const v = new THREE.Vector3(x * cur.stage.cell, cur.stage.level, y * cur.stage.cell).project(cur.view.camera);
     const r = canvas.getBoundingClientRect();
     return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height];
   },
@@ -349,10 +459,9 @@ const hook = {
 void (async () => {
   if (!params.has('fresh')) {
     const { data } = await saves.load();
-    progress = data;
-    if (progress.flags.length !== stage.flags.length) progress = newProgress(stage.flags.length);
-    run = newRun(stage, progress.owned.aim > 0 ? progress.aim : null);
+    save = data;
   }
+  if (!goTo(save.current, false)) goTo('pond', false);
   draw();
   (window as unknown as { __ready: boolean }).__ready = true;
   if (!testMode) loop.start();

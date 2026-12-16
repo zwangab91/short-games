@@ -4,9 +4,16 @@ import type { Device, Translate } from '@short/kit';
 import { FAMILIES, type Economy, type Family } from '../rules/economy';
 import { canBuy, nextCost, type Progress, type Scored } from '../rules/progress';
 import type { RunState } from '../rules/run';
-import type { StageDef } from '../rules/stages';
+import type { StageDef, StageKey } from '../rules/stages';
 
-export type UiAction = { type: 'drop' } | { type: 'skip' } | { type: 'again' } | { type: 'buy'; family: Family } | { type: 'shop'; open: boolean } | { type: 'continue' };
+export type UiAction =
+  | { type: 'drop' }
+  | { type: 'skip' }
+  | { type: 'again' }
+  | { type: 'buy'; family: Family }
+  | { type: 'shop'; open: boolean }
+  | { type: 'continue' }
+  | { type: 'stage'; key: StageKey };
 
 export interface HudModel {
   stage: StageDef;
@@ -24,6 +31,15 @@ export interface HudModel {
   done: boolean;
   /** Height of the finish post above the still water, m. */
   goalHeight: number;
+  /** Stages the player can move to (open and not the current one). */
+  stages: StageKey[];
+  /** The stage after this one, if it is open. */
+  next: StageKey | null;
+}
+
+/** Families the stage sells: the ones with levels to buy. */
+export function shopFamilies(e: Economy): Family[] {
+  return FAMILIES.filter((f) => e.costs[f].length > 0);
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement): HTMLElementTagNameMap[K] {
@@ -34,7 +50,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: 
 }
 
 export function createHud(root: HTMLElement, t: Translate, send: (a: UiAction) => void) {
-  const cm = (m: number) => t('unit.cm', { n: Math.round(m * 100) });
+  // small stages read in centimetres, the rest in metres to a tenth
+  let metres = false;
+  const cm = (m: number) => (metres ? t('unit.m', { n: (Math.round(m * 10) / 10).toFixed(1) }) : t('unit.cm', { n: Math.round(m * 100) }));
   root.innerHTML = '';
   const top = el('div', 'bw-top', root);
   const title = el('div', 'bw-title', top);
@@ -50,6 +68,7 @@ export function createHud(root: HTMLElement, t: Translate, send: (a: UiAction) =
   const card = el('div', 'bw-card', root);
   const shop = el('div', 'bw-shop', root);
   const doneCard = el('div', 'bw-card bw-done', root);
+  const travel = el('div', 'bw-travel', root);
 
   dropBtn.addEventListener('click', () => send({ type: dropBtn.dataset.act as 'drop' | 'skip' | 'again' }));
   shopBtn.addEventListener('click', () => send({ type: 'shop', open: shopBtn.dataset.open !== '1' }));
@@ -59,17 +78,19 @@ export function createHud(root: HTMLElement, t: Translate, send: (a: UiAction) =
   return {
     /** True when a DOM panel is under the pointer, so a click there is not a drop. */
     blocks(target: EventTarget | null): boolean {
-      return target instanceof Element && !!target.closest('.bw-card, .bw-shop, .bw-buttons');
+      return target instanceof Element && !!target.closest('.bw-card, .bw-shop, .bw-buttons, .bw-travel');
     },
     render(m: HudModel): void {
-      const key = JSON.stringify([m.progress, m.run.phase, m.run.drop, m.device, m.live === null ? null : Math.round(m.live * 100), m.speed, m.shopOpen, m.scored, m.done]);
+      const key = JSON.stringify([m.stage.id, m.progress, m.run.phase, m.run.drop, m.device, m.live === null ? null : Math.round(m.live * 100), m.speed, m.shopOpen, m.scored, m.done, m.stages, m.next]);
       if (key === last) return;
       last = key;
       const p = m.progress;
+      metres = m.stage.cell >= 1;
+      const families = shopFamilies(m.econ);
       title.textContent = t('stage.' + m.stage.id);
       spray.textContent = t('hud.spray', { n: p.spray });
       best.textContent = p.best === null ? t('hud.best.none') : t('hud.best', { h: cm(p.best) });
-      goal.textContent = p.finished ? t('hud.goal.done') : t('hud.goal', { h: cm(m.goalHeight) });
+      goal.textContent = p.finished ? t('hud.goal.done.' + m.stage.id) : t('hud.goal.' + m.stage.id, { h: cm(m.goalHeight) });
 
       const phase = m.run.phase;
       live.style.display = phase === 'sim' && m.live !== null && m.live > 0 ? 'block' : 'none';
@@ -77,9 +98,9 @@ export function createHud(root: HTMLElement, t: Translate, send: (a: UiAction) =
       speed.style.display = phase === 'sim' && m.speed !== 1 && !m.run.skipping ? 'block' : 'none';
       speed.textContent = t('hud.speed', { n: m.speed });
 
-      const stone = t('stone.' + p.owned.mass);
+      const stone = t('stone.' + m.stage.id + '.' + p.owned.mass);
       const aim = p.owned.aim > 0;
-      if (phase === 'aim') prompt.textContent = t((aim ? 'prompt.aim.' : 'prompt.drop.') + m.device, { stone });
+      if (phase === 'aim') prompt.textContent = t((aim ? 'prompt.aim.' : 'prompt.drop.') + m.device, { stone, place: t('place.' + m.stage.id) });
       else if (phase === 'sim') prompt.textContent = t('prompt.watch.' + m.device);
       else if (phase === 'scoring') prompt.textContent = t('prompt.scoring');
       else prompt.textContent = '';
@@ -93,7 +114,20 @@ export function createHud(root: HTMLElement, t: Translate, send: (a: UiAction) =
       shopBtn.textContent = t('button.shop');
       shopBtn.dataset.open = m.shopOpen ? '1' : '0';
       shopBtn.style.visibility = phase === 'aim' || phase === 'card' ? 'visible' : 'hidden';
-      shopBtn.classList.toggle('bw-glow', FAMILIES.some((f) => canBuy(m.econ, p, f)) && !m.shopOpen);
+      shopBtn.classList.toggle('bw-glow', families.some((f) => canBuy(m.econ, p, f)) && !m.shopOpen);
+
+      // moving between stages: between runs only
+      const between = (phase === 'aim' || phase === 'card') && !m.shopOpen && !m.done;
+      travel.style.display = between && m.stages.length ? 'flex' : 'none';
+      travel.innerHTML = '';
+      if (between)
+        for (const k of m.stages) {
+          const b = el('button', 'bw-btn bw-small', travel);
+          b.dataset.stage = k;
+          b.textContent = t('button.to.' + k);
+          b.addEventListener('click', () => send({ type: 'stage', key: k }));
+          b.addEventListener('pointerdown', (e) => e.stopPropagation());
+        }
 
       // score card
       const s = m.scored;
@@ -110,8 +144,15 @@ export function createHud(root: HTMLElement, t: Translate, send: (a: UiAction) =
       // stage complete
       doneCard.style.display = m.done && !m.shopOpen ? 'block' : 'none';
       if (m.done) {
-        doneCard.innerHTML = `<div class="bw-card-head">${t('done.title')}</div><p>${t('done.body')}</p>`;
-        const b = el('button', 'bw-btn bw-main', doneCard);
+        doneCard.innerHTML = `<div class="bw-card-head">${t('done.title.' + m.stage.id)}</div><p>${t('done.body.' + m.stage.id)}</p>`;
+        const row = el('div', 'bw-done-row', doneCard);
+        if (m.next) {
+          const go = el('button', 'bw-btn bw-main', row);
+          go.dataset.stage = m.next;
+          go.textContent = t('button.to.' + m.next);
+          go.addEventListener('click', () => send({ type: 'stage', key: m.next! }));
+        }
+        const b = el('button', 'bw-btn' + (m.next ? '' : ' bw-main'), row);
         b.textContent = t('button.continue');
         b.addEventListener('click', () => send({ type: 'continue' }));
       }
@@ -120,7 +161,7 @@ export function createHud(root: HTMLElement, t: Translate, send: (a: UiAction) =
       shop.style.display = m.shopOpen ? 'block' : 'none';
       if (m.shopOpen) {
         shop.innerHTML = `<div class="bw-shop-head">${t('shop.title')} <span class="bw-shop-spray">${t('hud.spray', { n: p.spray })}</span></div>`;
-        for (const f of FAMILIES) {
+        for (const f of families) {
           const max = m.econ.costs[f].length;
           const row = el('div', 'bw-row', shop);
           const cost = nextCost(m.econ, p, f);

@@ -2,14 +2,29 @@ import { describe, expect, it } from 'vitest';
 import { createSave, memoryKV } from '@short/kit';
 import tuning from '../content/tuning/pond.json';
 import type { Economy } from '../src/rules/economy';
-import { buy, canBuy, newProgress, nextCost, SAVE_VERSION, score, validateProgress, type Progress } from '../src/rules/progress';
+import {
+  buy,
+  canBuy,
+  enterStage,
+  isUnlocked,
+  migrateSave,
+  newProgress,
+  newSave,
+  nextCost,
+  SAVE_VERSION,
+  score,
+  validateProgress,
+  validateSave,
+  type SaveData,
+} from '../src/rules/progress';
+import { POND } from '../src/rules/stages';
 
 const econ = tuning.economy as Economy;
 const heights = tuning.flagHeights;
 
 describe('progress', () => {
   it('buys a level when it can pay, and only then', () => {
-    const p = newProgress(3);
+    const p = newProgress(POND);
     expect(canBuy(econ, p, 'mass')).toBe(false);
     expect(buy(econ, p, 'mass')).toBe(false);
     p.spray = nextCost(econ, p, 'mass')!;
@@ -19,7 +34,7 @@ describe('progress', () => {
   });
 
   it('stops at the last level of a family', () => {
-    const p = newProgress(3);
+    const p = newProgress(POND);
     p.spray = 1e9;
     for (let i = 0; i < 10; i++) buy(econ, p, 'aim');
     expect(p.owned.aim).toBe(econ.costs.aim.length);
@@ -28,7 +43,7 @@ describe('progress', () => {
   });
 
   it('pays for run-up every run and for each flag only the first time', () => {
-    const p = newProgress(3);
+    const p = newProgress(POND);
     const r1 = score(econ, heights, p, { runUp: heights[0]! + 0.001, flags: [heights[0]! + 0.001, null, null] });
     expect(r1.newFlags).toEqual([0]);
     expect(r1.flagSpray).toBe(econ.flagBonus[0]);
@@ -42,7 +57,7 @@ describe('progress', () => {
   });
 
   it('a flag counts within half a height step of its bed, not below', () => {
-    const p = newProgress(3);
+    const p = newProgress(POND);
     score(econ, heights, p, { runUp: 0.1, flags: [heights[0]! - econ.margin * 1.5, null, null] });
     expect(p.flags[0]).toBe(false);
     score(econ, heights, p, { runUp: 0.1, flags: [heights[0]! - econ.margin * 0.5, null, null] });
@@ -50,7 +65,7 @@ describe('progress', () => {
   });
 
   it('wetting the post finishes the stage once', () => {
-    const p = newProgress(3);
+    const p = newProgress(POND);
     const r = score(econ, heights, p, { runUp: 0.5, flags: heights.map((h) => h + 0.01) });
     expect(r.finishedNow).toBe(true);
     expect(p.finished).toBe(true);
@@ -60,17 +75,46 @@ describe('progress', () => {
 
   it('saves and loads through the kit, and rejects a broken save', async () => {
     const kv = memoryKV();
-    const spec = { game: 'big-wave', version: SAVE_VERSION, defaults: () => newProgress(3), validate: validateProgress };
-    const store = createSave<Progress>(kv, spec);
-    const p = newProgress(3);
-    p.spray = 123;
-    p.owned.mass = 2;
-    p.aim = [80.5, 60];
-    await store.save(p);
+    const spec = { game: 'big-wave', version: SAVE_VERSION, defaults: newSave, migrate: migrateSave, validate: validateSave };
+    const store = createSave<SaveData>(kv, spec);
+    const d = newSave();
+    d.stages.pond!.spray = 123;
+    d.stages.pond!.owned.mass = 2;
+    d.stages.pond!.aim = [80.5, 60];
+    await store.save(d);
     const back = await store.load();
     expect(back.source).toBe('main');
-    expect(back.data).toEqual(p);
-    expect(validateProgress({ ...p, spray: -1 })).toBe(false);
-    expect(validateProgress({ ...p, owned: { mass: 1.5, impact: 0, aim: 0 } })).toBe(false);
+    expect(back.data).toEqual(d);
+    expect(validateProgress({ ...d.stages.pond!, spray: -1 })).toBe(false);
+    expect(validateProgress({ ...d.stages.pond!, owned: { mass: 1.5, impact: 0, aim: 0, reflector: 0 } })).toBe(false);
+    expect(validateSave({ ...d, current: 'lake' })).toBe(false); // the lake is locked until the pond is finished
+  });
+
+  it('a version 1 save (the pond alone) migrates to version 2 with nothing lost', async () => {
+    const kv = memoryKV();
+    const v1 = { stage: 'pond', spray: 77, owned: { mass: 3, impact: 1, aim: 1 }, best: 0.31, flags: [true, true, false], runs: 9, finished: false, aim: [88, 18], earned: 900 };
+    // write it the way C2's build did, through the kit at version 1
+    await createSave(kv, { game: 'big-wave', version: 1, defaults: () => v1 }).save(v1);
+    const store = createSave<SaveData>(kv, { game: 'big-wave', version: SAVE_VERSION, defaults: newSave, migrate: migrateSave, validate: validateSave });
+    const { data, source } = await store.load();
+    expect(source).toBe('main');
+    expect(data.current).toBe('pond');
+    expect(data.stages.pond).toEqual({ ...v1, owned: { mass: 3, impact: 1, aim: 1, reflector: 0 } });
+  });
+
+  it('the lake opens when the pond is finished, with Aim owned and its own spray', () => {
+    const d = newSave();
+    d.stages.pond!.spray = 500;
+    expect(isUnlocked(d, 'lake')).toBe(false);
+    expect(enterStage(d, 'lake')).toBe(false);
+    d.stages.pond!.finished = true;
+    expect(enterStage(d, 'lake')).toBe(true);
+    expect(d.current).toBe('lake');
+    expect(d.stages.lake!.owned).toEqual({ mass: 0, impact: 0, aim: 1, reflector: 0 });
+    expect(d.stages.lake!.spray).toBe(0);
+    expect(validateSave(d)).toBe(true);
+    // going back keeps both records
+    expect(enterStage(d, 'pond')).toBe(true);
+    expect(d.stages.lake).toBeDefined();
   });
 });

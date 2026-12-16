@@ -1,56 +1,81 @@
-/* The game's tuning must be exactly what the scripts produce (CLAUDE.md rule 4): this test
-   recomputes the economy from the physics table and fails if the committed table, the stage or the
-   code disagree. It also replays the scripted buyer against the pacing targets. */
+/* The game's tuning must be exactly what the scripts produce (CLAUDE.md rule 4): for every stage this
+   test recomputes the economy and the reference placements from the physics table and fails if the
+   committed table, the stage or the code disagree. It also replays the scripted buyer against the
+   stage's pacing targets. */
 import { describe, expect, it } from 'vitest';
-import physics from '../content/tuning/pond.physics.json';
-import tuning from '../content/tuning/pond.json';
-import { designEconomy, POND_TARGETS, simulateBuyer, type Physics } from '../src/rules/economy';
-import { POND, stageBed } from '../src/rules/stages';
+import lakePhysics from '../content/tuning/lake.physics.json';
+import lakeTuning from '../content/tuning/lake.json';
+import pondPhysics from '../content/tuning/pond.physics.json';
+import pondTuning from '../content/tuning/pond.json';
+import { designEconomy, referenceRun, simulateBuyer, startOwned, TARGETS, type Economy, type Physics } from '../src/rules/economy';
+import { STAGES, stageBed, type StageKey } from '../src/rules/stages';
 import { flagHeight, runSteps, stageHash } from '../src/sim/setup';
 
-const P = physics as unknown as Physics;
+const TABLES: Record<StageKey, { physics: Physics; tuning: typeof pondTuning }> = {
+  pond: { physics: pondPhysics as unknown as Physics, tuning: pondTuning },
+  lake: { physics: lakePhysics as unknown as Physics, tuning: lakeTuning as unknown as typeof pondTuning },
+};
 
-describe('pond tuning', () => {
-  it('was made for this pond, this dt and these flags', () => {
-    expect(P.hash).toBe(stageHash(POND));
+describe.each(Object.keys(STAGES) as StageKey[])('%s tuning', (id) => {
+  const s = STAGES[id];
+  const { physics: P, tuning } = TABLES[id];
+  const econ = tuning.economy as Economy;
+  const post = P.flagHeights.length - 1;
+  const postWet = (flags: (number | null)[], e: Economy) => (flags[post] ?? -Infinity) >= P.flagHeights[post]! - e.margin;
+
+  it('was made for this stage, this dt and these flags', () => {
+    expect(P.hash).toBe(stageHash(s));
     expect(tuning.hash).toBe(P.hash);
-    expect(P.dt).toBe(POND.dt);
-    expect(P.runSteps).toBe(runSteps(POND));
-    const bed = stageBed(POND);
-    POND.flags.forEach((f, k) => expect(P.flagHeights[k]).toBeCloseTo(flagHeight(POND, bed, f), 4));
-    expect(P.fixed.length).toBe(POND.mass.length);
-    expect(P.fixed[0]!.length).toBe(POND.impact.length);
+    expect(P.dt).toBe(s.dt);
+    expect(P.runSteps).toBe(runSteps(s));
+    const bed = stageBed(s);
+    s.flags.forEach((f, k) => expect(P.flagHeights[k]).toBeCloseTo(flagHeight(s, bed, f), 4));
+    expect(P.fixed.length).toBe(s.mass.length);
+    expect(P.fixed[0]!.length).toBe(s.impact.length);
+    expect(P.reflected?.length ?? 0).toBe(s.reflector?.halfWidth.length ?? 0);
   });
 
-  it('the economy in content/tuning/pond.json is what designEconomy() makes of the physics', () => {
-    expect(designEconomy(P, POND.beachStep)).toEqual(tuning.economy);
+  it('the economy and the reference placements are what the script makes of the physics', () => {
+    const e = designEconomy(P, s);
+    expect(e).toEqual(tuning.economy);
+    const levels = (P.reflected?.length ?? 0) + 1;
+    expect(tuning.reference.length).toBe(levels);
+    tuning.reference.forEach((byMass, r) =>
+      byMass.forEach((byImpact, m) =>
+        byImpact.forEach((ref, i) => {
+          const want = referenceRun(P, { mass: m, impact: i, aim: 1, reflector: r }, e);
+          expect(ref.at).toEqual(want.at);
+          expect(ref.runUp).toBe(want.run.runUp);
+        }),
+      ),
+    );
   });
 
   it('the scripted buyer meets the pacing targets', () => {
-    const log = simulateBuyer(P, designEconomy(P, POND.beachStep));
+    const T = TARGETS[id];
+    const log = simulateBuyer(P, econ, startOwned(s));
     expect(log.finishedOn).not.toBeNull();
-    expect(log.finishedOn!).toBeGreaterThanOrEqual(POND_TARGETS.finishRuns[0]);
-    expect(log.finishedOn!).toBeLessThanOrEqual(POND_TARGETS.finishRuns[1]);
-    expect(log.longestWait).toBeLessThanOrEqual(POND_TARGETS.longestWait);
-    expect(log.purchases[0]!.run).toBe(1);
-    const aimRun = log.purchases.find((b) => b.family === 'aim')!.run;
-    expect(aimRun).toBeLessThanOrEqual(POND_TARGETS.aimBy);
-    expect(log.finishedOn! - aimRun).toBeGreaterThanOrEqual(POND_TARGETS.runsWithAim);
+    expect(log.finishedOn!).toBeGreaterThanOrEqual(T.finishRuns[0]);
+    expect(log.finishedOn!).toBeLessThanOrEqual(T.finishRuns[1]);
+    expect(log.longestWait).toBeLessThanOrEqual(T.longestWait);
+    expect(log.purchases[0]!.run).toBeLessThanOrEqual(T.firstPurchaseRun);
+    const ideaRun = log.purchases.find((b) => b.family === T.idea)!.run;
+    expect(ideaRun).toBeLessThanOrEqual(T.ideaBy);
+    expect(log.finishedOn! - ideaRun).toBeGreaterThanOrEqual(T.runsWithIdea);
+    expect(log.finishedOn).toBe(tuning.buyer.finishedOn);
   });
 
-  it('no dead ends: every order of purchases finishes the pond', () => {
-    const e = designEconomy(P, POND.beachStep);
-    const all = { mass: e.costs.mass.length, impact: e.costs.impact.length, aim: 1 };
-    const tallest = P.aimed[all.mass]![all.impact]!;
-    const best = Math.max(...tallest.map((r) => r.flags[r.flags.length - 1] ?? -1));
-    expect(best).toBeGreaterThanOrEqual(P.flagHeights[P.flagHeights.length - 1]! - e.margin);
-    // and every run earns something, so any order of buying reaches that state
-    expect(P.fixed[0]![0]!.runUp).toBeGreaterThan(0);
+  it('no dead ends: owning everything finishes the stage, and every run earns something', () => {
+    const all = { mass: econ.costs.mass.length, impact: econ.costs.impact.length, aim: 1, reflector: econ.costs.reflector.length };
+    expect(postWet(referenceRun(P, all, econ).run.flags, econ)).toBe(true);
+    expect(referenceRun(P, startOwned(s), econ).run.runUp).toBeGreaterThan(0);
   });
 
-  it('Aim is needed: the post stays dry from the fixed point even with everything else bought', () => {
-    const top = P.fixed[P.fixed.length - 1]![P.fixed[0]!.length - 1]!;
-    const post = top.flags[top.flags.length - 1];
-    expect(post === null || post < P.flagHeights[P.flagHeights.length - 1]! - tuning.economy.margin).toBe(true);
+  it("the stage's new idea is needed: without it the finish stays dry, whatever else is owned", () => {
+    const idea = TARGETS[id].idea;
+    const all = { mass: econ.costs.mass.length, impact: econ.costs.impact.length, aim: 1, reflector: econ.costs.reflector.length };
+    const without = { ...all, [idea]: 0 };
+    const runs = without.aim === 0 ? [P.fixed[without.mass]![without.impact]!] : P.aimed[without.mass]![without.impact]!.concat(P.fixed[without.mass]![without.impact]!);
+    for (const r of runs) expect(postWet(r.flags, econ)).toBe(false);
   });
 });

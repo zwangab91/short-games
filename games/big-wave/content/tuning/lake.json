@@ -1,0 +1,873 @@
+{
+ "note": "Written by spikes/water-big-wave/economy.mjs from content/tuning/lake.physics.json. Do not edit by hand.",
+ "stage": "lake",
+ "hash": 1445042562,
+ "dt": 0.04,
+ "runSteps": 1100,
+ "flagHeights": [
+  3.1459,
+  6.0101,
+  10.4092
+ ],
+ "economy": {
+  "reward": {
+   "unit": 0.245,
+   "power": 1,
+   "scale": 10
+  },
+  "margin": 0.3814,
+  "flagBonus": [
+   40,
+   80,
+   0
+  ],
+  "costs": {
+   "mass": [
+    20,
+    70,
+    245,
+    860
+   ],
+   "impact": [
+    120,
+    420
+   ],
+   "aim": [],
+   "reflector": [
+    40,
+    140,
+    490
+   ]
+  }
+ },
+ "reference": [
+  [
+   [
+    {
+     "at": [
+      86,
+      96
+     ],
+     "runUp": 0.4801,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      64
+     ],
+     "runUp": 0.685,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      64
+     ],
+     "runUp": 0.8261,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      96
+     ],
+     "runUp": 1.0428,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      48
+     ],
+     "runUp": 1.3666,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      128
+     ],
+     "runUp": 1.7716,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      64
+     ],
+     "runUp": 2.1341,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      128
+     ],
+     "runUp": 2.6467,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      64
+     ],
+     "runUp": 3.3274,
+     "flags": [
+      3.1419,
+      null,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      32
+     ],
+     "runUp": 3.9916,
+     "flags": [
+      3.8965,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      96
+     ],
+     "runUp": 4.8568,
+     "flags": [
+      3.1486,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      112
+     ],
+     "runUp": 6.0203,
+     "flags": [
+      3.1486,
+      6.0176,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      128
+     ],
+     "runUp": 7.3589,
+     "flags": [
+      3.1486,
+      6.7912,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      112
+     ],
+     "runUp": 8.3376,
+     "flags": [
+      3.8965,
+      6.7912,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      64
+     ],
+     "runUp": 9.2817,
+     "flags": [
+      3.8965,
+      6.0176,
+      null
+     ]
+    }
+   ]
+  ],
+  [
+   [
+    {
+     "at": [
+      86,
+      64
+     ],
+     "runUp": 0.5428,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      32
+     ],
+     "runUp": 0.731,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      96
+     ],
+     "runUp": 1.0428,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      48
+     ],
+     "runUp": 1.0982,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      48
+     ],
+     "runUp": 1.4942,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      128
+     ],
+     "runUp": 2.0099,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      32
+     ],
+     "runUp": 2.2717,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      128
+     ],
+     "runUp": 2.8914,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      48
+     ],
+     "runUp": 3.8026,
+     "flags": [
+      3.1486,
+      null,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      64
+     ],
+     "runUp": 4.1935,
+     "flags": [
+      3.1486,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      48
+     ],
+     "runUp": 5.2929,
+     "flags": [
+      3.8965,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      112
+     ],
+     "runUp": 6.0203,
+     "flags": [
+      3.1486,
+      6.0176,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      128
+     ],
+     "runUp": 7.5658,
+     "flags": [
+      3.1486,
+      6.7912,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      96
+     ],
+     "runUp": 8.4354,
+     "flags": [
+      3.8965,
+      6.7912,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      64
+     ],
+     "runUp": 9.6973,
+     "flags": [
+      3.8965,
+      6.0176,
+      null
+     ]
+    }
+   ]
+  ],
+  [
+   [
+    {
+     "at": [
+      86,
+      64
+     ],
+     "runUp": 0.6039,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      64
+     ],
+     "runUp": 0.8261,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      64
+     ],
+     "runUp": 1.1521,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      64
+     ],
+     "runUp": 1.2444,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 1.689,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      112
+     ],
+     "runUp": 2.2847,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 2.4445,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      32
+     ],
+     "runUp": 3.1486,
+     "flags": [
+      3.1486,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      64
+     ],
+     "runUp": 4.1976,
+     "flags": [
+      3.1486,
+      null,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 4.6687,
+     "flags": [
+      3.1486,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 6.0542,
+     "flags": [
+      3.8965,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      112
+     ],
+     "runUp": 6.8299,
+     "flags": [
+      3.1486,
+      6.0176,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 8.1893,
+     "flags": [
+      3.8965,
+      6.0101,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      96
+     ],
+     "runUp": 8.9676,
+     "flags": [
+      3.8965,
+      6.7912,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 10.4092,
+     "flags": [
+      3.8965,
+      6.7912,
+      10.4092
+     ]
+    }
+   ]
+  ],
+  [
+   [
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 0.7011,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 0.9774,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 1.3863,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 1.4116,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 1.951,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 2.7178,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 2.7861,
+     "flags": [
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      32
+     ],
+     "runUp": 3.1862,
+     "flags": [
+      3.1486,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      64
+     ],
+     "runUp": 4.8474,
+     "flags": [
+      3.1486,
+      null,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 5.3987,
+     "flags": [
+      3.1486,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 6.8018,
+     "flags": [
+      3.8965,
+      null,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      112
+     ],
+     "runUp": 7.4717,
+     "flags": [
+      3.1486,
+      6.0176,
+      null
+     ]
+    }
+   ],
+   [
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 8.9036,
+     "flags": [
+      3.8965,
+      5.9991,
+      null
+     ]
+    },
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 11.1818,
+     "flags": [
+      3.8965,
+      6.0176,
+      11.1818
+     ]
+    },
+    {
+     "at": [
+      86,
+      80
+     ],
+     "runUp": 11.9601,
+     "flags": [
+      3.8965,
+      6.7912,
+      11.1818
+     ]
+    }
+   ]
+  ]
+ ],
+ "buyer": {
+  "runs": 14,
+  "finishedOn": 14,
+  "longestWait": 1,
+  "purchases": [
+   {
+    "run": 1,
+    "family": "mass",
+    "level": 1,
+    "cost": 20
+   },
+   {
+    "run": 3,
+    "family": "mass",
+    "level": 2,
+    "cost": 70
+   },
+   {
+    "run": 6,
+    "family": "mass",
+    "level": 3,
+    "cost": 245
+   },
+   {
+    "run": 7,
+    "family": "impact",
+    "level": 1,
+    "cost": 120
+   },
+   {
+    "run": 7,
+    "family": "reflector",
+    "level": 1,
+    "cost": 40
+   },
+   {
+    "run": 8,
+    "family": "reflector",
+    "level": 2,
+    "cost": 140
+   },
+   {
+    "run": 11,
+    "family": "mass",
+    "level": 4,
+    "cost": 860
+   },
+   {
+    "run": 13,
+    "family": "reflector",
+    "level": 3,
+    "cost": 490
+   }
+  ],
+  "flagRuns": [
+   7,
+   12,
+   14
+  ]
+ }
+}

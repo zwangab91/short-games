@@ -1,8 +1,10 @@
 /* Big Wave smoke test: opens the built game in headless Chromium (software WebGL), checks one run
    against the tuning sweep (the CPU solver on the same pond), drives every input path once, then
-   lets a scripted player finish the pond the way the sweep's scripted buyer did.
-   Screenshots: out/aim.png, out/wave.png, out/card.png, out/shop.png, out/pause.png, out/smoke.png (stage done),
-   out/post.png (the wetted post, close).
+   lets a scripted player finish the pond the way the sweep's scripted buyer did, moves on to the
+   lake, and finishes that the same way.
+   Screenshots: out/aim.png, out/wave.png, out/card.png, out/shop.png, out/pause.png, out/smoke.png (pond done),
+   out/post.png (the wetted post, close), out/lake-aim.png, out/lake-wave.png, out/lake-shop.png,
+   out/lake-reflector.png (walls behind the drop), out/lake-done.png.
    Times reported are game time (steps / 60), never headless frame times. */
 const path = require('path');
 const { withPage, fakeGamepad } = require('../../../tools/smoke-lib.cjs');
@@ -10,9 +12,11 @@ const { withPage, fakeGamepad } = require('../../../tools/smoke-lib.cjs');
 const out = (f) => path.join(__dirname, '..', 'out', f);
 const physics = require('../content/tuning/pond.physics.json');
 const tuning = require('../content/tuning/pond.json');
+const lakePhysics = require('../content/tuning/lake.physics.json');
+const lakeTuning = require('../content/tuning/lake.json');
 
 withPage(
-  { dir: path.join(__dirname, '..', 'dist'), url: '/?test=1&seed=7&fresh=1', viewport: { width: 1280, height: 800 }, before: fakeGamepad, screenshot: out('post.png') },
+  { dir: path.join(__dirname, '..', 'dist'), url: '/?test=1&seed=7&fresh=1', viewport: { width: 1280, height: 800 }, before: fakeGamepad, screenshot: out('lake-done.png') },
   async (page, check) => {
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
     const T = (fn, arg) => page.evaluate(fn, arg);
@@ -118,52 +122,115 @@ withPage(
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
 
     // ---- the scripted player: the sweep's buyer, on the GPU ----
-    const plan = tuning.buyer.purchases;
-    const log = [];
-    let finished = null;
-    let gameSteps = 0;
-    for (let run = 1; run <= 40 && finished === null; run++) {
-      const snap = await T(() => window.__test.snapshot());
-      const o = snap.progress.owned;
-      const at = o.aim > 0 ? tuning.reference[o.mass][o.impact].at : null;
-      if (at) await T(([x, y]) => window.__test.drop(x, y), at);
-      else await T(() => window.__test.drop());
-      // play it at the normal speed schedule, counting game steps
-      let n = 0;
-      for (; n < 4000; n++) {
-        const ph = await T(() => {
-          window.__test.advance(10);
-          return window.__test.snapshot().phase;
-        });
-        if (ph !== 'falling' && ph !== 'sim') break;
+    /** Play a stage the way the sweep's buyer did; returns the run it finished on. */
+    async function play(name, tun, phys) {
+      const plan = tun.buyer.purchases;
+      const tol = tun.economy.margin * 2 + 1e-6;
+      const log = [];
+      let finished = null;
+      let gameSteps = 0;
+      // runs already played on this stage count as the buyer's: make its purchases after them first
+      const first = (await T(() => window.__test.snapshot())).progress.runs;
+      for (const p of plan.filter((q) => q.run <= first)) check(await T((f) => window.__test.buy(f), p.family), `${name}: buys ${p.family} after run ${p.run}, as the buyer did`);
+      for (let run = first + 1; run <= first + 40 && finished === null; run++) {
+        const snap = await T(() => window.__test.snapshot());
+        const o = snap.progress.owned;
+        const ref = tun.reference[o.reflector][o.mass][o.impact];
+        if (o.aim > 0) await T(([x, y]) => window.__test.drop(x, y), ref.at);
+        else await T(() => window.__test.drop());
+        // play it at the normal speed schedule, counting game steps
+        let n = 0;
+        for (; n < 4000; n++) {
+          const ph = await T(() => {
+            window.__test.advance(10);
+            return window.__test.snapshot().phase;
+          });
+          if (ph !== 'falling' && ph !== 'sim') break;
+        }
+        gameSteps += n * 10;
+        const r = await T(() => window.__test.finishRun());
+        const after = await T(() => window.__test.snapshot());
+        log.push({ run, owned: { ...o }, runUp: +r.runUp.toFixed(4), cpu: o.aim > 0 ? ref.runUp : phys.fixed[o.mass][o.impact].runUp, earned: after.scored.earned, spray: after.progress.spray, flags: after.progress.flags.map(Number).join('') });
+        if (after.progress.finished) finished = run;
+        // buy what the scripted buyer bought after this run, if we can afford it
+        for (const p of plan.filter((q) => q.run === run)) {
+          const ok = await T((f) => window.__test.buy(f), p.family);
+          if (!ok) log[log.length - 1].missed = (log[log.length - 1].missed || '') + p.family + ' ';
+        }
+        if (name === 'lake' && o.reflector === 0 && (await T(() => window.__test.snapshot().progress.owned.reflector)) > 0) {
+          // the reflector just bought: walls stand behind the drop point as soon as the next run is set up
+          await T(() => window.__test.ui({ type: 'again' }));
+          const w = await T(() => window.__test.snapshot().walls);
+          check(w.startsWith('1:'), `buying the Reflector puts walls behind the drop point (${w})`);
+          await page.screenshot({ path: out('lake-reflector.png') });
+        }
       }
-      gameSteps += n * 10;
-      const r = await T(() => window.__test.finishRun());
-      const after = await T(() => window.__test.snapshot());
-      const cpu = o.aim > 0 ? tuning.reference[o.mass][o.impact].runUp : physics.fixed[o.mass][o.impact].runUp;
-      log.push({ run, owned: { ...o }, runUp: +r.runUp.toFixed(4), cpu, earned: after.scored.earned, spray: after.progress.spray, flags: after.progress.flags.map(Number).join('') });
-      if (after.progress.finished) finished = run;
-      // buy what the scripted buyer bought after this run, if we can afford it
-      for (const p of plan.filter((q) => q.run === run)) {
-        const ok = await T((f) => window.__test.buy(f), p.family);
-        if (!ok) log[log.length - 1].missed = (log[log.length - 1].missed || '') + p.family + ' ';
+      console.log(`  ${name}: run | mass impact aim refl | run-up GPU / CPU (m) | earned | spray | flags`);
+      for (const l of log) {
+        console.log(`  ${String(l.run).padStart(3)} | ${l.owned.mass}    ${l.owned.impact}      ${l.owned.aim}   ${l.owned.reflector}  | ${l.runUp.toFixed(4)} / ${l.cpu.toFixed(4)}     | ${String(l.earned).padStart(6)} | ${String(l.spray).padStart(5)} | ${l.flags}${l.missed ? '  could not buy ' + l.missed : ''}`);
       }
+      const worst = Math.max(...log.map((l) => Math.abs(l.runUp - l.cpu)));
+      check(worst <= tol, `${name}: every scripted run is within ${tol.toFixed(4)} m of the CPU sweep (worst ${worst.toFixed(4)})`);
+      check(finished !== null, `${name}: the scripted player finished on run ${finished} (the sweep's buyer: run ${tun.buyer.finishedOn})`);
+      check(finished !== null && Math.abs(finished - tun.buyer.finishedOn) <= 1, `${name}: the GPU game paces like the CPU design, within one run`);
+      console.log(`  ${name} game time: ${(gameSteps / 60 / log.length).toFixed(1)} s per run at the normal playback speed, ${(gameSteps / 60 / 60).toFixed(1)} min plus the time spent aiming and shopping`);
+      return finished;
     }
-    console.log('  run | mass impact aim | run-up GPU / CPU (m) | earned | spray | flags');
-    for (const l of log) {
-      console.log(`  ${String(l.run).padStart(3)} | ${l.owned.mass}    ${l.owned.impact}      ${l.owned.aim}   | ${l.runUp.toFixed(4)} / ${l.cpu.toFixed(4)}     | ${String(l.earned).padStart(6)} | ${String(l.spray).padStart(5)} | ${l.flags}${l.missed ? '  could not buy ' + l.missed : ''}`);
-    }
-    const worst = Math.max(...log.map((l) => Math.abs(l.runUp - l.cpu)));
-    check(worst <= tol, `every scripted run is within ${tol.toFixed(4)} m of the CPU sweep (worst ${worst.toFixed(4)})`);
-    check(finished !== null, `the scripted player finished the pond on run ${finished} (the sweep's buyer: run ${tuning.buyer.finishedOn})`);
-    check(finished !== null && Math.abs(finished - tuning.buyer.finishedOn) <= 1, 'the GPU game paces like the CPU design, within one run');
-    console.log(`  game time: ${(gameSteps / 60 / log.length).toFixed(1)} s per run at the normal playback speed, ${(gameSteps / 60 / 60).toFixed(1)} min for the pond plus the time spent aiming and shopping`);
+    await play('pond', tuning, physics);
     await T(() => window.__test.advance(1));
     const done = await T(() => window.__test.snapshot());
     check(done.progress.finished, 'the stage is marked finished in the save');
+    const doneText = await page.textContent('.bw-done');
+    check(/lake/i.test(doneText || ''), `the pond's done card offers the lake ("${(doneText || '').slice(0, 60)}…")`);
     await page.screenshot({ path: out('smoke.png') });
     // a close look at the head of the cove: the post and the second flag, both gold once wet
     await T(() => window.__test.ui({ type: 'continue' }));
     await T(() => window.__test.camera([10.6, 2.6, 4.2], [14.2, 0.3, 7.6]));
+    await page.screenshot({ path: out('post.png') });
+
+    // ---- on to the lake, by the travel button ----
+    const travel = await page.$('.bw-travel [data-stage="lake"]');
+    check(!!travel, 'once the pond is done, a button leads to the lake');
+    await travel.click();
+    await T(() => window.__test.advance(1));
+    const l0 = await T(() => window.__test.snapshot());
+    check(l0.stage === 'lake' && l0.phase === 'aim' && l0.progress.runs === 0 && l0.progress.spray === 0, 'the lake starts with its own empty record');
+    check(l0.progress.owned.aim === 1, 'the lake starts with Aim owned: ideas carry over');
+    check((await T(() => window.__test.physicsHash)) === lakePhysics.hash, 'the build carries the tuning made for this lake');
+    check(/ m\b/.test((await page.textContent('.bw-goal')) || ''), `the lake reads in metres ("${await page.textContent('.bw-goal')}")`);
+    await page.screenshot({ path: out('lake-aim.png') });
+    // a click on the beach moves the marker to the buoy line, not onto the beach
+    const beach = await T(() => window.__test.screenOf(120, 80));
+    await page.mouse.click(beach[0], beach[1]);
+    await T(() => window.__test.advance(1));
+    const clamped = await T(() => window.__test.snapshot());
+    check(clamped.phase === 'aim' && clamped.drop[0] <= 86 + 1e-9, `aiming past the buoys stops at the buoy line (marker at x ${clamped.drop[0].toFixed(1)})`);
+    await T(() => window.__test.ui({ type: 'shop', open: true }));
+    const shopText = await page.textContent('.bw-shop');
+    check(/Reflector/.test(shopText || '') && !/Aim/.test(shopText || ''), 'the lake shop sells the Reflector and not Aim again');
+    await page.screenshot({ path: out('lake-shop.png') });
+    await T(() => window.__test.ui({ type: 'shop', open: false }));
+
+    // lake run 1 against the CPU sweep, with a look at the wave
+    const lref = lakeTuning.reference[0][0][0];
+    await T(([x, y]) => window.__test.drop(x, y), lref.at);
+    await T(() => window.__test.advance(29 + 200));
+    await page.screenshot({ path: out('lake-wave.png') });
+    const lr1 = await T(() => window.__test.finishRun());
+    const ltol = lakeTuning.economy.margin * 2 + 1e-6;
+    check(Math.abs(lr1.runUp - lref.runUp) <= ltol, `lake run-up ${lr1.runUp.toFixed(3)} m matches the CPU sweep ${lref.runUp.toFixed(3)} m (within ${ltol.toFixed(3)})`);
+    check((await T(() => window.__test.snapshot().simSteps)) === lakePhysics.runSteps, `a lake run is ${lakePhysics.runSteps} solver steps`);
+
+    // a reload comes back to the lake, with the pond still done
+    await T(() => new Promise((r) => setTimeout(r, 200)));
+    await page.goto(page.url().replace('&fresh=1', ''));
+    await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
+    const lb = await T(() => window.__test.snapshot());
+    check(lb.stage === 'lake' && lb.progress.runs === 1, `a reload comes back to the lake (stage ${lb.stage}, run ${lb.progress.runs})`);
+    check(!!(await page.$('.bw-travel [data-stage="pond"]')), 'the pond stays open from the lake');
+
+    await play('lake', lakeTuning, lakePhysics);
+    await T(() => window.__test.advance(1));
+    check((await T(() => window.__test.snapshot())).progress.finished, 'the lake is marked finished in the save');
   },
 );

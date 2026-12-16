@@ -4,6 +4,21 @@
     "by": "ai-draft",
     "note": "Stage 1 title."
   },
+  "stage.lake": {
+    "text": "The lake",
+    "by": "ai-draft",
+    "note": "Stage 2 title."
+  },
+  "place.pond": {
+    "text": "the pond",
+    "by": "ai-draft",
+    "note": "Where the player clicks to drop, in prompts: 'Click {place} to drop'."
+  },
+  "place.lake": {
+    "text": "the lake",
+    "by": "ai-draft",
+    "note": "Same, stage 2."
+  },
   "hud.spray": {
     "text": "{n} spray",
     "by": "ai-draft",
@@ -19,15 +34,25 @@
     "by": "ai-draft",
     "note": "Before the first run."
   },
-  "hud.goal": {
+  "hud.goal.pond": {
     "text": "Wet the post at {h}",
     "by": "ai-draft",
     "note": "The stage goal, top left."
   },
-  "hud.goal.done": {
+  "hud.goal.lake": {
+    "text": "Reach the boathouse at {h}",
+    "by": "ai-draft",
+    "note": "The stage goal, top left, stage 2."
+  },
+  "hud.goal.done.pond": {
     "text": "The pond is done",
     "by": "ai-draft",
     "note": "Goal line once the post is wet."
+  },
+  "hud.goal.done.lake": {
+    "text": "The lake is done",
+    "by": "ai-draft",
+    "note": "Goal line once the boathouse is wet."
   },
   "hud.live": {
     "text": "{h}",
@@ -44,28 +69,58 @@
     "by": "ai-draft",
     "note": "A height in centimetres."
   },
-  "stone.0": {
+  "unit.m": {
+    "text": "{n} m",
+    "by": "ai-draft",
+    "note": "A height in metres, to a tenth (lake and later)."
+  },
+  "stone.pond.0": {
     "text": "pebble",
     "by": "ai-draft",
-    "note": "Mass level 0, used in prompts."
+    "note": "Pond, Mass level 0, used in prompts."
   },
-  "stone.1": {
+  "stone.pond.1": {
     "text": "cobble",
     "by": "ai-draft",
-    "note": "Mass level 1."
+    "note": "Pond, Mass level 1."
   },
-  "stone.2": {
+  "stone.pond.2": {
     "text": "stone",
     "by": "ai-draft",
-    "note": "Mass level 2."
+    "note": "Pond, Mass level 2."
   },
-  "stone.3": {
+  "stone.pond.3": {
     "text": "boulder",
     "by": "ai-draft",
-    "note": "Mass level 3."
+    "note": "Pond, Mass level 3."
+  },
+  "stone.lake.0": {
+    "text": "rockfall",
+    "by": "ai-draft",
+    "note": "Lake, Mass level 0 (4000 m^3 of splash)."
+  },
+  "stone.lake.1": {
+    "text": "cliff slab",
+    "by": "ai-draft",
+    "note": "Lake, Mass level 1 (8000 m^3 of splash)."
+  },
+  "stone.lake.2": {
+    "text": "crag",
+    "by": "ai-draft",
+    "note": "Lake, Mass level 2 (16000 m^3 of splash)."
+  },
+  "stone.lake.3": {
+    "text": "landslide",
+    "by": "ai-draft",
+    "note": "Lake, Mass level 3 (32000 m^3 of splash)."
+  },
+  "stone.lake.4": {
+    "text": "hillside",
+    "by": "ai-draft",
+    "note": "Lake, Mass level 4 (64000 m^3 of splash)."
   },
   "prompt.drop.mouse": {
-    "text": "Click the pond to drop the {stone}",
+    "text": "Click {place} to drop the {stone}",
     "by": "ai-draft",
     "note": "Before Aim is bought; mouse."
   },
@@ -75,7 +130,7 @@
     "note": "Before Aim is bought; keyboard."
   },
   "prompt.drop.touch": {
-    "text": "Tap the pond to drop the {stone}",
+    "text": "Tap {place} to drop the {stone}",
     "by": "ai-draft",
     "note": "Before Aim is bought; touch."
   },
@@ -159,6 +214,16 @@
     "by": "ai-draft",
     "note": "Stage-complete card button."
   },
+  "button.to.lake": {
+    "text": "On to the lake",
+    "by": "ai-draft",
+    "note": "Stage-complete card and travel button: go to stage 2."
+  },
+  "button.to.pond": {
+    "text": "Back to the pond",
+    "by": "ai-draft",
+    "note": "Travel button on the lake."
+  },
   "card.runup": {
     "text": "Run-up {h}",
     "by": "ai-draft",
@@ -229,6 +294,16 @@
     "by": "ai-draft",
     "note": "One-line description."
   },
+  "shop.reflector.name": {
+    "text": "Reflector",
+    "by": "ai-draft",
+    "note": "Upgrade family."
+  },
+  "shop.reflector.line": {
+    "text": "A curved wall behind the drop that throws the back half of the wave toward the beach. Longer each level.",
+    "by": "ai-draft",
+    "note": "One-line description."
+  },
   "shop.buy": {
     "text": "Buy · {n}",
     "by": "ai-draft",
@@ -244,15 +319,25 @@
     "by": "ai-draft",
     "note": "Under the family name."
   },
-  "done.title": {
+  "done.title.pond": {
     "text": "Pond done",
     "by": "ai-draft",
     "note": "Stage-complete card title."
   },
-  "done.body": {
-    "text": "The water reached the post. The lake is the next stage, in a later build. The pond stays open: try for a higher line.",
+  "done.title.lake": {
+    "text": "Lake done",
+    "by": "ai-draft",
+    "note": "Stage-complete card title, stage 2."
+  },
+  "done.body.pond": {
+    "text": "The water reached the post. The lake is open: bigger falls, a boathouse to reach, and a wall to bend the wave. The pond stays open too.",
     "by": "ai-draft",
     "note": "Stage-complete card body."
+  },
+  "done.body.lake": {
+    "text": "The water reached the boathouse. That is the end of this build: the fjord comes later. The lake stays open: try for a higher line.",
+    "by": "ai-draft",
+    "note": "Stage-complete card body, stage 2."
   },
   "nogl": {
     "text": "This browser cannot run the water. It needs WebGL2 with floating-point render targets, which most desktop browsers have.",

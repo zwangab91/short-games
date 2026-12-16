@@ -1,9 +1,12 @@
-/* What the player owns and has done: currency, levels, bests, flags. Pure and unit-tested.
-   Saved with the kit's createSave (version 1). The water itself is never saved. */
-import { flagWet, sprayFor, type Economy, type Family, type Owned, type RunResult } from './economy';
+/* What the player owns and has done: currency, levels, bests, flags, per stage. Pure and
+   unit-tested. Saved with the kit's createSave (version 2: one record per stage). The water itself
+   is never saved. Each stage keeps its own spray: the spec resets sizes on a new stage, and a pond's
+   leftover spray would buy half the lake. */
+import { flagWet, sprayFor, startOwned, type Economy, type Family, type Owned, type RunResult } from './economy';
+import { STAGES, type StageDef, type StageKey } from './stages';
 
 export interface Progress {
-  stage: 'pond';
+  stage: StageKey;
   spray: number;
   owned: Owned;
   /** Best run-up so far, m above the still level; null before the first run. */
@@ -18,26 +21,74 @@ export interface Progress {
   earned: number;
 }
 
-export const SAVE_VERSION = 1;
+/** The whole save: the stage being played and a record per stage reached. */
+export interface SaveData {
+  current: StageKey;
+  stages: Partial<Record<StageKey, Progress>>;
+}
 
-export function newProgress(flagCount: number): Progress {
-  return { stage: 'pond', spray: 0, owned: { mass: 0, impact: 0, aim: 0 }, best: null, flags: Array(flagCount).fill(false), runs: 0, finished: false, aim: null, earned: 0 };
+export const SAVE_VERSION = 2;
+
+export function newProgress(stage: StageDef): Progress {
+  return { stage: stage.id, spray: 0, owned: startOwned(stage), best: null, flags: Array(stage.flags.length).fill(false), runs: 0, finished: false, aim: null, earned: 0 };
+}
+
+export function newSave(): SaveData {
+  return { current: 'pond', stages: { pond: newProgress(STAGES.pond) } };
+}
+
+/** Version 1 held the pond's record alone, without the Reflector family. */
+export function migrateSave(data: unknown, from: number): unknown {
+  if (from === 1) {
+    const p = data as Progress & { owned: Omit<Owned, 'reflector'> };
+    return { current: 'pond', stages: { pond: { ...p, stage: 'pond', owned: { ...p.owned, reflector: 0 } } } } satisfies SaveData;
+  }
+  return data;
 }
 
 export function validateProgress(d: unknown): d is Progress {
   const p = d as Progress;
   return (
     !!p &&
-    p.stage === 'pond' &&
+    p.stage in STAGES &&
     Number.isFinite(p.spray) &&
     p.spray >= 0 &&
     !!p.owned &&
-    [p.owned.mass, p.owned.impact, p.owned.aim].every((n) => Number.isInteger(n) && n >= 0) &&
+    [p.owned.mass, p.owned.impact, p.owned.aim, p.owned.reflector].every((n) => Number.isInteger(n) && n >= 0) &&
     (p.best === null || Number.isFinite(p.best)) &&
     Array.isArray(p.flags) &&
+    p.flags.length === STAGES[p.stage].flags.length &&
     Number.isInteger(p.runs) &&
     typeof p.finished === 'boolean'
   );
+}
+
+export function validateSave(d: unknown): d is SaveData {
+  const s = d as SaveData;
+  if (!s || !(s.current in STAGES) || !s.stages || !s.stages.pond) return false;
+  for (const [k, p] of Object.entries(s.stages)) if (!(k in STAGES) || !validateProgress(p) || p.stage !== k) return false;
+  return isUnlocked(s, s.current);
+}
+
+/** The pond is always open; each later stage opens when the one before it is finished. */
+export function isUnlocked(s: SaveData, k: StageKey): boolean {
+  const order = Object.keys(STAGES) as StageKey[];
+  const i = order.indexOf(k);
+  return i === 0 || s.stages[order[i - 1]!]?.finished === true;
+}
+
+/** The stage after this one, if there is one. */
+export function nextStage(k: StageKey): StageKey | null {
+  const order = Object.keys(STAGES) as StageKey[];
+  return order[order.indexOf(k) + 1] ?? null;
+}
+
+/** Move to a stage (if it is open), creating its record the first time. Returns false if it is locked. */
+export function enterStage(s: SaveData, k: StageKey): boolean {
+  if (!isUnlocked(s, k)) return false;
+  s.stages[k] ??= newProgress(STAGES[k]);
+  s.current = k;
+  return true;
 }
 
 /** Cost of the next level of a family, or null when the family is maxed out. */

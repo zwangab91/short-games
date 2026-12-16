@@ -4,8 +4,10 @@
    wrote and saves the result as content/tuning/<stage>.json, which the game reads. A unit test
    recomputes it and fails if the two disagree, so no number here is ever typed by hand. */
 
-export type Family = 'mass' | 'impact' | 'aim';
-export const FAMILIES: Family[] = ['mass', 'impact', 'aim'];
+import type { StageDef, StageKey } from './stages';
+
+export type Family = 'mass' | 'impact' | 'aim' | 'reflector';
+export const FAMILIES: Family[] = ['mass', 'impact', 'aim', 'reflector'];
 
 /** One solver run as the sweep recorded it. */
 export interface RunResult {
@@ -28,6 +30,8 @@ export interface Physics {
   fixed: RunResult[][];
   /** aimed[mass][impact][candidate] */
   aimed: RunResult[][][];
+  /** reflected[reflector level - 1][mass][impact][candidate], on stages with the Reflector family. */
+  reflected?: RunResult[][][][];
 }
 
 export interface Economy {
@@ -45,6 +49,12 @@ export interface Owned {
   mass: number;
   impact: number;
   aim: number;
+  reflector: number;
+}
+
+/** What a stage owns before its first purchase: nothing, except Aim on every stage after the pond. */
+export function startOwned(s: Pick<StageDef, 'aimOwned'>): Owned {
+  return { mass: 0, impact: 0, aim: s.aimOwned ? 1 : 0, reflector: 0 };
 }
 
 export function sprayFor(e: Economy, runUp: number): number {
@@ -60,12 +70,13 @@ export function flagWet(e: Economy, flagHeight: number, reading: number | null):
 export function referenceRun(p: Physics, owned: Owned, e?: Economy): { run: RunResult; at: [number, number] } {
   const fixed = p.fixed[owned.mass]![owned.impact]!;
   if (owned.aim < 1) return { run: fixed, at: p.fixedDrop };
-  const runs = p.aimed[owned.mass]![owned.impact]!;
+  const runs = owned.reflector > 0 && p.reflected ? p.reflected[owned.reflector - 1]![owned.mass]![owned.impact]! : p.aimed[owned.mass]![owned.impact]!;
   let best = 0;
   const value = (r: RunResult) => (e ? sprayFor(e, r.runUp) + r.flags.filter((f, k) => flagWet(e, p.flagHeights[k]!, f)).length * 1e6 : r.runUp);
   for (let i = 1; i < runs.length; i++) if (value(runs[i]!) > value(runs[best]!)) best = i;
-  const pick = value(runs[best]!) >= value(fixed) ? { run: runs[best]!, at: p.candidates[best]! } : { run: fixed, at: p.fixedDrop };
-  return pick;
+  // the fixed point is a candidate too, as long as no wall stands (the wall is built around the drop point)
+  if (owned.reflector > 0 || value(runs[best]!) >= value(fixed)) return { run: runs[best]!, at: p.candidates[best]! };
+  return { run: fixed, at: p.fixedDrop };
 }
 
 export interface BuyerLog {
@@ -86,9 +97,14 @@ export interface BuyerLog {
  * The scripted buyer of section 6: after each run it buys, while it can, the next level whose
  * run-up gain per cost is best (gain measured with reference placements); otherwise it runs again.
  */
-export function simulateBuyer(p: Physics, e: Economy, maxRuns = 200): BuyerLog {
-  const owned: Owned = { mass: 0, impact: 0, aim: 0 };
-  const maxLevel: Owned = { mass: e.costs.mass.length, impact: e.costs.impact.length, aim: e.costs.aim.length };
+export function simulateBuyer(p: Physics, e: Economy, start: Owned = { mass: 0, impact: 0, aim: 0, reflector: 0 }, maxRuns = 200): BuyerLog {
+  const owned: Owned = { ...start };
+  const maxLevel: Owned = {
+    mass: e.costs.mass.length,
+    impact: e.costs.impact.length,
+    aim: start.aim + e.costs.aim.length,
+    reflector: e.costs.reflector.length,
+  };
   const wet = p.flagHeights.map(() => false);
   const log: BuyerLog = { runs: 0, purchases: [], flagRuns: p.flagHeights.map(() => null), finishedOn: null, longestWait: 0, spray: [], runUps: [] };
   let spray = 0;
@@ -124,7 +140,7 @@ export function simulateBuyer(p: Physics, e: Economy, maxRuns = 200): BuyerLog {
       let pick: { family: Family; level: number; cost: number; value: number } | null = null;
       for (const family of FAMILIES) {
         if (owned[family] >= maxLevel[family]) continue;
-        const cost = e.costs[family][owned[family]]!;
+        const cost = e.costs[family][owned[family] - (family === 'aim' ? start.aim : 0)]!;
         const next = { ...owned, [family]: owned[family] + 1 };
         const gain = referenceRun(p, next, e).run.runUp - r.runUp;
         const value = Math.max(gain, 1e-6) / cost;
@@ -142,36 +158,48 @@ export function simulateBuyer(p: Physics, e: Economy, maxRuns = 200): BuyerLog {
   return log;
 }
 
-/** Pacing targets for the pond (docs/games/02-big-wave.md section 6, scaled to the slice). */
-export const POND_TARGETS = {
+/** Pacing targets per stage (docs/games/02-big-wave.md section 6, scaled to the slice). */
+export interface Targets {
   /** Finish between these runs. */
-  finishRuns: [10, 16] as [number, number],
+  finishRuns: [number, number];
   /** Longest stretch with neither a purchase nor a new best. */
-  longestWait: 3,
-  /** The first purchase comes after the first run. */
-  firstPurchaseRun: 1,
-  /** Aim, the first idea-upgrade, is bought by this run (the slice exists to show it changing how you play)... */
-  aimBy: 7,
-  /** ...and at least this many runs are played with it before the post. */
-  runsWithAim: 5,
+  longestWait: number;
+  /** The first purchase comes after this run. */
+  firstPurchaseRun: number;
+  /** The stage's new idea (Aim on the pond, the reflector on the lake) is bought by this run... */
+  idea: Family;
+  ideaBy: number;
+  /** ...and at least this many runs are played with it before the finish. */
+  runsWithIdea: number;
+}
+
+export const TARGETS: Record<StageKey, Targets> = {
+  // the slice exists to show Aim changing how the player thinks
+  pond: { finishRuns: [10, 16], longestWait: 3, firstPurchaseRun: 1, idea: 'aim', ideaBy: 7, runsWithIdea: 5 },
+  // the lake teaches the reflector
+  lake: { finishRuns: [12, 20], longestWait: 3, firstPurchaseRun: 1, idea: 'reflector', ideaBy: 7, runsWithIdea: 5 },
 };
 
-function pacingLoss(p: Physics, e: Economy): number {
-  const log = simulateBuyer(p, e);
+type StageInfo = Pick<StageDef, 'id' | 'beachStep' | 'aimOwned'>;
+
+function pacingLoss(p: Physics, e: Economy, s: StageInfo): number {
+  const T = TARGETS[s.id];
+  const log = simulateBuyer(p, e, startOwned(s));
   if (log.finishedOn === null) return 1e9;
   let loss = 0;
-  const [lo, hi] = POND_TARGETS.finishRuns;
+  const [lo, hi] = T.finishRuns;
   const mid = (lo + hi) / 2;
   loss += Math.abs(log.finishedOn - mid) * 10;
-  loss += Math.max(0, log.longestWait - (POND_TARGETS.longestWait - 1)) * 40;
+  loss += Math.max(0, log.longestWait - (T.longestWait - 1)) * 40;
   const first = log.purchases[0]?.run ?? 99;
-  loss += Math.max(0, first - POND_TARGETS.firstPurchaseRun) * 100;
-  // Aim early enough to be played with
-  const aimRun = log.purchases.find((b) => b.family === 'aim')?.run ?? 99;
-  loss += Math.max(0, aimRun - POND_TARGETS.aimBy) * 30;
-  loss += Math.max(0, POND_TARGETS.runsWithAim - (log.finishedOn - aimRun)) * 30;
+  loss += Math.max(0, first - T.firstPurchaseRun) * 100;
+  // the new idea early enough to be played with
+  const ideaRun = log.purchases.find((b) => b.family === T.idea)?.run ?? 99;
+  loss += Math.max(0, ideaRun - T.ideaBy) * 30;
+  loss += Math.max(0, T.runsWithIdea - (log.finishedOn - ideaRun)) * 30;
   // every purchase made before the finish: the post should be the reward for owning the ideas, not a shortcut
-  loss += (e.costs.mass.length + e.costs.impact.length + e.costs.aim.length - log.purchases.length) * 15;
+  const levels = FAMILIES.reduce((n, f) => n + e.costs[f].length, 0);
+  loss += (levels - log.purchases.length) * 15;
   // spread purchases: no two-run gap longer than 3
   let prev = 0;
   for (const b of log.purchases) {
@@ -188,39 +216,45 @@ const round = (x: number, step: number) => Math.max(step, Math.round(x / step) *
  * starting formula, spray = round(scale * (runUp / unit) ^ power), with the unit set so that the
  * first run earns a little; costs are base * growth^n per family. The spec's 1.6 growth and 1.5
  * power were a starting point: on the pond, earnings rise about x2.6 per Mass level, so a small
- * search picks the power, the growth, the bases and the flag bonuses that best meet the pacing
- * targets. Deterministic: the same physics always gives the same economy.
+ * search picks the power, the growth, the bases and the flag bonuses that best meet the stage's
+ * pacing targets. Deterministic: the same physics always gives the same economy.
  */
-export function designEconomy(p: Physics, beachStep: number): Economy {
-  const first = p.fixed[0]![0]!.runUp;
-  const margin = +(beachStep / 2).toFixed(4);
-  const levels = { mass: p.fixed.length - 1, impact: p.fixed[0]!.length - 1, aim: 1 };
+export function designEconomy(p: Physics, s: StageInfo): Economy {
+  const start = startOwned(s);
+  const first = referenceRun(p, start).run.runUp;
+  const margin = +(s.beachStep / 2).toFixed(4);
+  const levels = { mass: p.fixed.length - 1, impact: p.fixed[0]!.length - 1, aim: s.aimOwned ? 0 : 1, reflector: p.reflected?.length ?? 0 };
   let bestE: Economy | null = null;
   let bestLoss = Infinity;
+  const series = (base: number, growth: number, n: number) => Array.from({ length: n }, (_, k) => round(base * Math.pow(growth, k), 5));
   for (const power of [1, 1.25, 1.5]) {
     const reward = { unit: round(first / 2, 0.005), power, scale: 10 };
-    const firstEarn = sprayFor({ reward, flagBonus: [], costs: { mass: [], impact: [], aim: [] }, margin }, first);
+    const firstEarn = sprayFor({ reward, flagBonus: [], costs: { mass: [], impact: [], aim: [], reflector: [] }, margin }, first);
+    const aimCosts = levels.aim ? [4, 8, 13, 20, 30, 45].map((k) => round(firstEarn * k, 5)) : [0];
+    const reflectorBases = levels.reflector ? [2, 4, 8, 13, 20].map((k) => round(firstEarn * k, 5)) : [0];
     for (const growth of [1.6, 2, 2.5, 3, 3.5])
       for (const massBase of [1, 1.5, 2, 3].map((k) => round(firstEarn * k, 5)))
         for (const impactBase of [1.5, 2.5, 4, 6, 9].map((k) => round(firstEarn * k, 5)))
-          for (const aimCost of [4, 8, 13, 20, 30, 45].map((k) => round(firstEarn * k, 5)))
-            for (const bonus of [2, 4, 8].map((k) => round(firstEarn * k, 5))) {
-              const e: Economy = {
-                reward,
-                margin,
-                flagBonus: [bonus, bonus * 2, 0],
-                costs: {
-                  mass: Array.from({ length: levels.mass }, (_, n) => round(massBase * Math.pow(growth, n), 5)),
-                  impact: Array.from({ length: levels.impact }, (_, n) => round(impactBase * Math.pow(growth, n), 5)),
-                  aim: [aimCost],
-                },
-              };
-              const loss = pacingLoss(p, e);
-              if (loss < bestLoss) {
-                bestLoss = loss;
-                bestE = e;
+          for (const aimCost of aimCosts)
+            for (const reflectorBase of reflectorBases)
+              for (const bonus of [2, 4, 8].map((k) => round(firstEarn * k, 5))) {
+                const e: Economy = {
+                  reward,
+                  margin,
+                  flagBonus: [bonus, bonus * 2, 0],
+                  costs: {
+                    mass: series(massBase, growth, levels.mass),
+                    impact: series(impactBase, growth, levels.impact),
+                    aim: levels.aim ? [aimCost] : [],
+                    reflector: series(reflectorBase, growth, levels.reflector),
+                  },
+                };
+                const loss = pacingLoss(p, e, s);
+                if (loss < bestLoss) {
+                  bestLoss = loss;
+                  bestE = e;
+                }
               }
-            }
   }
   return bestE!;
 }
