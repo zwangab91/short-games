@@ -117,7 +117,7 @@ Families, in the order they unlock.
 | **Impact** | A tighter, taller mound for the same volume (smaller radius, never under 2 cells) | More energy per litre |
 | **Aim** | Free choice of the drop point; later a preview of where the wavefront goes | Distance to shore and the shape of the bed start to matter |
 | **Reflector** | The player draws wall segments, up to a length budget; a helper snaps them to a parabola focused on the drop | Measured gain x1.3 to x1.5. As built (C3): a helper, and drawing (see "Drawing walls" below). Each level is a longer parabola (half-width 8, 13, 18 cells) with its focus on the drop point and its vertex 5 cells behind, opening toward the beach, 10 m above the water; it follows the aim marker (owner question 7). Best run-up at full Mass and Impact, from the buoy line: x1.05, x1.12, x1.29 by level |
-| **Funnel and dredge** | The player raises banks or lowers the bed along a stroke, up to a volume-of-earth budget | Measured gain x1.2 to x1.6; x2.3 with a reflector. As built (C3, the fjord): a fixed helper, and drawing (see "Drawing walls" below; banks only, no dredging yet). Two walls 200 m high converge from a mouth on the water (18, 30, 42 cells across by level, 10, 22, 34 cells out) to a throat 6 cells wide at the shoreline, then run on up the valley past the finish as a channel. Best run-up at full Mass and Impact: x1.24, x1.44, x1.55 by level without the reflector, x1.36, x1.45, x1.54 with its third level. Walls 60 m high were overtopped by the biggest falls and changed the run-up by -10% to +10% |
+| **Funnel and dredge** | The player raises banks or lowers the bed along a stroke, up to a volume-of-earth budget | Measured gain x1.2 to x1.6; x2.3 with a reflector. As built (C3, the fjord): a fixed helper, and drawing (see "Drawing walls" below). Dredging was measured and cut (below). Two walls 200 m high converge from a mouth on the water (18, 30, 42 cells across by level, 10, 22, 34 cells out) to a throat 6 cells wide at the shoreline, then run on up the valley past the finish as a channel. Best run-up at full Mass and Impact: x1.24, x1.44, x1.55 by level without the reflector, x1.36, x1.45, x1.54 with its third level. Walls 60 m high were overtopped by the biggest falls and changed the run-up by -10% to +10% |
 | **Reflector, second tier** | A longer wall budget and a second parabola, replacing "second and third stones" | The resonance test failed (below) |
 | **Comforts** | Faster fast-forward, slow motion, instant replay, a ghost line of the best run | No effect on the water |
 
@@ -152,6 +152,14 @@ and a closed pond: four drops timed at every spacing from a quarter to two slosh
 a crest at the drop point, reached 0.39 to 0.51 of the run-up of the same four dropped at once
 (`spikes/water-ref/FOCUS-REPORT.md`). The rule set here was x1.5 or better to keep the family, so
 it is replaced with a second reflector tier.
+
+**Dredging: tried and cut (16 December 2026).** The other half of "Funnel and dredge" lowers the
+bed along a stroke. `spikes/water-big-wave/dredge.mjs` measured it on the fjord before anyone built
+it: the foreshore (from 150 m deep up to the shoreline) deepened by 40 or 80 m along the axis,
+beside it (a lens), or across, at mid and full Mass, with and without the funnel and the reflector
+(`spikes/water-big-wave/DREDGE.md`). Run-up moved by x0.914 to x1.082, one valley cell either way,
+and the best case moved 13.8 million m^3 of earth, about two fifths of the biggest rockslide. The
+Funnel's banks give x1.24 to x1.55. The family keeps its banks and drops the dredge.
 
 ## 6. The economy comes from the solver
 

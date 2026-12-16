@@ -10,8 +10,8 @@
      sides  the two strips beside it (4 to 12 cells off the axis), leaving the axis shallow: a lens
      all    the whole foreshore across the fjord
 
-   Usage: node spikes/water-big-wave/dredge.mjs [--workers n]   (28 runs, about 3 minutes on 4 cores)
-   Writes spikes/water-big-wave/dredge.json and prints a table for REPORT.md. */
+   Usage: node spikes/water-big-wave/dredge.mjs [--workers n]   (28 runs, under a minute on 4 cores)
+   Writes spikes/water-big-wave/dredge.json and DREDGE.md (economy.mjs owns REPORT.md). */
 import { runnerImport } from 'vite';
 import { writeFileSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -93,11 +93,22 @@ if (opt('--job')) {
   for (const j of results) j.gain = j.runUp / plain.get(key(j));
   results.sort((a, b) => sets.findIndex((s) => s.join(':') === key(a)) - sets.findIndex((s) => s.join(':') === key(b)) || a.depth - b.depth || a.shape.localeCompare(b.shape));
   writeFileSync(new URL('dredge.json', import.meta.url), JSON.stringify(results, null, 1) + '\n');
-  console.log('| Mass | Impact | Reflector | Funnel | Dredge | Earth moved (million m^3) | Run-up (m) | Against none |');
-  console.log('|---|---|---|---|---|---|---|---|');
-  for (const j of results) {
-    console.log(`| ${j.m} | ${j.i} | ${j.r} | ${j.f} | ${j.shape === 'none' ? 'none' : `${j.shape}, ${j.depth} m`} | ${(j.earth / 1e6).toFixed(1)} | ${j.runUp.toFixed(2)} | x${j.gain.toFixed(3)} |`);
-  }
   const gains = results.filter((j) => j.shape !== 'none').map((j) => j.gain);
-  console.log(`\ndredging changes run-up by x${Math.min(...gains).toFixed(3)} to x${Math.max(...gains).toFixed(3)}`);
+  const lo = Math.min(...gains);
+  const hi = Math.max(...gains);
+  const best = results.filter((j) => j.gain === hi).sort((a, b) => a.earth - b.earth)[0];
+  const md = [
+    '# Big Wave: dredging the fjord, measured',
+    '',
+    'Written by `node spikes/water-big-wave/dredge.mjs`. WaterRef on the fjord (256 x 96 cells of 20 m, dt 0.08 s, 130 s a run), from the sweep\'s best aim point for each set-up. The foreshore is every wet cell from x 176 to the shoreline at x 200, where the bed climbs from 150 m deep to the beach. Dredges: `axis`, a channel 7 cells wide along the fjord\'s axis; `sides`, the strips 4 to 12 cells either side of it, leaving the axis shallow (a lens); `all`, the whole foreshore. Run-up is the highest wet ground on the scored strip, so it moves in steps of one valley cell (about 5.5 m of height).',
+    '',
+    '| Mass | Impact | Reflector | Funnel | Dredge | Earth moved (million m^3) | Run-up (m) | Against none |',
+    '|---|---|---|---|---|---|---|---|',
+    ...results.map((j) => `| ${j.m} | ${j.i} | ${j.r} | ${j.f} | ${j.shape === 'none' ? 'none' : `${j.shape}, ${j.depth} m`} | ${(j.earth / 1e6).toFixed(1)} | ${j.runUp.toFixed(2)} | x${j.gain.toFixed(3)} |`),
+    '',
+    `Dredging changes run-up by x${lo.toFixed(3)} to x${hi.toFixed(3)}. The best case (${best.shape}, ${best.depth} m, at Mass ${best.m}, Impact ${best.i}) moves ${(best.earth / 1e6).toFixed(1)} million m^3 of earth.`,
+    '',
+  ];
+  writeFileSync(new URL('DREDGE.md', import.meta.url), md.join('\n'));
+  console.log(md.slice(-3).join('\n'));
 }

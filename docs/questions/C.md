@@ -140,7 +140,8 @@ overtopped and changed the run-up by -10% to +10% (measured), 200 m walls add 30
 - **Default:** the fixed funnel, three levels.
 - **If you want drawing now:** same answer as question 7: drawing with a budget and refunds,
   with the helper as one way to draw, about a day for both tools.
-- **Update, 16 December:** drawing has landed (question 14). Dredging (lowering the bed) has not.
+- **Update, 16 December:** drawing has landed (question 14). Dredging (lowering the bed) was
+  measured and cut: x0.91 to x1.08 on the fjord (`spikes/water-big-wave/DREDGE.md`).
 
 ### 13. The camera follows the wave in the fjord
 
@@ -166,12 +167,16 @@ on a pad). How it is built, and the choices taken:
   drew, never both: drawing the first wall takes the helper down, the Helper button puts it back.
 - **Straight walls only, one cell thick,** the same height as the helper's (10 m for a reflector,
   200 m for a funnel). No snapping to a parabola: the helper is the parabola.
-- **Banks only.** The spec's dredging (lowering the bed) is not built.
+- **Banks only.** The spec's dredging (lowering the bed) was measured first and cut: deepening the
+  fjord's foreshore by 40 or 80 m, in three shapes, moved run-up by x0.91 to x1.08, one valley cell
+  either way, for up to 30.8 million m^3 of earth (`spikes/water-big-wave/DREDGE.md`). The spec
+  now says so, next to resonance.
 - **The tuning tables and the scripted buyer still use the helpers.** A player's own walls can do
   better or worse than the helper; the sweep does not try every drawing. Flags and the finish
   are measured inside the scored strip, where walls cannot stand, so no wall can score by itself.
-- **Default:** as built. **If you want** a snap-to-parabola assist, curved strokes, or dredging,
-  say which; each is a few hours. If you want drawn walls to stay out of the demo, the Walls button
+- **Default:** as built. **If you want** a snap-to-parabola assist or curved strokes, say which;
+  each is a few hours. Dredging could come back on a stage with a wide shallow shelf, where
+  deepening matters more than on the fjord's steep foreshore. If you want drawn walls to stay out of the demo, the Walls button
   can be hidden on the lake in one line.
 
 ## For Session I

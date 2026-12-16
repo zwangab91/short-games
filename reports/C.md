@@ -162,6 +162,11 @@ green. `demos/big-wave.html` on main is the pond.
 
 ## C3: economy, lake, fjord (started 15 December 2026)
 
+**Status: C3's list is done** once pull request #23 merges: the sweep and tuning tables, the scripted
+buyer test, the Reflector and Funnel with drawing and erasing, the lake and the fjord, and the
+resonance and dredging trials with their verdicts (both cut). The sections below are in the order
+the work landed.
+
 Done so far:
 
 - **The sweep tool, tuning tables and the scripted buyer test** came with C2 for the pond
@@ -335,6 +340,11 @@ and CI (check and ownership) green; `demos/big-wave.html` on main has all three 
   tables did not move; a player's own walls can do better or worse than the helper.
 - **The pad's stick now aims relative to the camera** (up is away from it), for the drop marker
   too: on the fjord, where the camera looks along the fjord, up used to move the marker sideways.
+- **Dredging measured and cut.** `spikes/water-big-wave/dredge.mjs` deepened the fjord's
+  foreshore by 40 or 80 m along the axis, beside it, or across (28 runs of the reference solver):
+  run-up moved by x0.91 to x1.08, one valley cell either way, for up to 30.8 million m^3 of earth,
+  against x1.24 to x1.55 for the Funnel's banks. Written up in `spikes/water-big-wave/DREDGE.md`
+  and next to resonance in the spec. C3's list is now done.
 
 Checks run for drawing (16 December 2026, in this container):
 
@@ -345,6 +355,7 @@ Checks run for drawing (16 December 2026, in this container):
 | GPU against the CPU sweep | Still identical on every scripted run of all three stages (worst difference 0.0000 m); the scripted player finishes on the buyer's run (12, 14, 15) |
 | `npm run check` | Passes: 320 unit tests in 31 files, content check, every build and every smoke test, in 1 min 55 s here (8 min 39 s before: the scripted play now steps the rules without drawing; game time per run is unchanged at 6.0, 23.3 and 39.0 s). PR #22's CI had taken 19.5 of its 20 minutes |
 | `demos/big-wave.html` | Rebuilt (637 kB); opened from disk with no network requests; a reflector wall drawn on the lake in it |
+| CI on the first push | The fjord's mid-wave screenshot outlasted Playwright's 30 s on CI's software GPU: about 940 queued solver steps had to finish first (PR #22's run took 23 s there). The smoke test now waits for the GPU with a blocking read before its three mid-wave screenshots |
 
 Screenshots (smoke test): `fjord-draw.png` (a wall being dragged, with the panel),
 `fjord-drawn.png` (the wall standing, 380 m of 2360 m used), `fjord-walls.png`.
