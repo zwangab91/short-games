@@ -3,6 +3,7 @@
 import { hash32 } from '@short/kit';
 import { cellsInShape } from '@short/water';
 import { stageBed, type Flag, type StageDef } from '../rules/stages';
+import { cellsOf, type Drawn, type WallFamily } from './walls';
 
 export interface Levels {
   /** Index into stage.mass. */
@@ -159,12 +160,41 @@ export function funnelBed(s: StageDef, bed: ArrayLike<number>, level: number): F
   return out;
 }
 
+/** Cells of wall a family's level pays for when drawn: as many as its helper covers at that level. */
+export function wallBudget(s: StageDef, family: WallFamily, level: number): number {
+  if (level < 1) return 0;
+  if (family === 'reflector') return s.reflector ? reflectorCells(s, s.fixedDrop, level).length : 0;
+  return s.funnel ? funnelCells(s, level).length : 0;
+}
+
+/** The cells a wall family stands on: its drawn walls if it has any list, else its helper at this level. */
+export function familyCells(s: StageDef, family: WallFamily, level: number, drop: readonly [number, number], drawn: Drawn = {}): number[] {
+  if (level < 1) return [];
+  const mine = drawn[family];
+  if (mine) return cellsOf(s, mine);
+  return family === 'reflector' ? reflectorCells(s, drop, level) : funnelCells(s, level);
+}
+
 /**
- * The bed with every wall the player owns standing at this drop point: the reflector's first, then
- * the funnel's. The game and spikes/water-big-wave both build the solver's bed through this.
+ * The bed with every wall the player owns standing at this drop point: the reflector's first
+ * (crest `reflector.height` above the still water), then the funnel's (`funnel.height` above the
+ * water or the ground). A family with drawn walls stands on those instead of its helper. The game
+ * and spikes/water-big-wave both build the solver's bed through this; the sweep uses the helpers.
  */
-export function wallsBed(s: StageDef, bed: ArrayLike<number>, drop: readonly [number, number], owned: { reflector: number; funnel: number }): Float64Array {
-  return funnelBed(s, reflectorBed(s, bed, drop, owned.reflector), owned.funnel);
+export function wallsBed(
+  s: StageDef,
+  bed: ArrayLike<number>,
+  drop: readonly [number, number],
+  owned: { reflector: number; funnel: number },
+  drawn: Drawn = {},
+): Float64Array {
+  const out = Float64Array.from(bed);
+  if (s.reflector) {
+    const crest = s.level + s.reflector.height;
+    for (const c of familyCells(s, 'reflector', owned.reflector, drop, drawn)) out[c] = Math.max(out[c]!, crest);
+  }
+  if (s.funnel) for (const c of familyCells(s, 'funnel', owned.funnel, drop, drawn)) out[c] = Math.max(out[c]!, s.level) + s.funnel.height;
+  return out;
 }
 
 /** The bed with the reflector standing: wall cells raised to the crest height (never lowered). */

@@ -20,12 +20,24 @@ export interface View {
    * Called once per rule step (`dt` seconds of game time), with the seconds simulated since impact
    * while a run plays, or null between runs. On a stage whose look has a follow camera, the camera
    * glides to it as the wave travels and back for the next aim, at the same pace at any frame rate.
+   * 'build' glides instead to the stage's build camera (where it has one), for drawing walls at the head.
    */
-  follow(seconds: number | null, dt: number): void;
+  follow(seconds: number | 'build' | null, dt: number): void;
   /** Put the camera back where the view keeps it, after a test moved it by hand. */
   resetCamera(): void;
   /** Cell under a pointer in -1..1 coordinates, on the still water plane; null off the pond. */
   pick(nx: number, ny: number): [number, number] | null;
+  /** Cell under a pointer on the ground (the bed set by setGround, or the still water over it); null off the stage. */
+  pickGround(nx: number, ny: number): [number, number] | null;
+  /** The bed pickGround and the wall marks follow: the stage's bed with the walls standing. */
+  setGround(bed: ArrayLike<number>): void;
+  /**
+   * The wall tool's marks: a ring at the cursor, and while a wall is being drawn, the part that will
+   * be built (start to end) and, red, the part the budget does not reach (end to cursor). Null hides them.
+   */
+  setBuild(b: { cursor: [number, number]; start: [number, number] | null; end: [number, number] | null } | null): void;
+  /** A stick's push turned into cells on the ground, relative to the camera: up moves away from it. */
+  stickStep(ax: number, ay: number): [number, number];
   tick(seconds: number): void;
   /** Free the GPU resources of this view (not the sim's). */
   dispose(): void;
@@ -61,6 +73,8 @@ interface Look {
    * glides to between `from` and `to` seconds after impact: the run-up, close.
    */
   follow?: { eye: [number, number, number]; target: [number, number, number]; from: number; to: number };
+  /** A camera over the head of the stage, for drawing the funnel's walls (same units as eye and target). */
+  build?: { eye: [number, number, number]; target: [number, number, number] };
 }
 const LOOKS: Record<StageKey, Look> = {
   pond: { range: [-0.55, 1.1], depthScale: 0.35, normalScale: [4], eye: [-0.41, 13, -0.4], target: [0.54, -1.3, 0.54], fog: [26, 60], finish: 'post', marks: 1, flagTurn: 0, markWiden: 0 },
@@ -70,6 +84,7 @@ const LOOKS: Record<StageKey, Look> = {
     range: [-150, 300], depthScale: 120, normalScale: [30, 22, 15, 10, 7],
     eye: [-0.157, 5.3, 0.505], target: [0.706, -1.25, 0.505], fog: [40, 90], finish: 'trees', marks: 0.35, flagTurn: Math.PI / 2, markWiden: 12,
     follow: { eye: [0.569, 3.74, 0.505], target: [0.882, 0, 0.505], from: 25, to: 55 },
+    build: { eye: [0.471, 8.73, 0.505], target: [0.824, 0, 0.505] },
   },
 };
 const POND_WIDTH = 15.9;
@@ -121,6 +136,61 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
   marker.scale.setScalar(k);
   marker.renderOrder = 2;
   scene.add(marker);
+
+  // the wall tool: a ring at the cursor and two ribbons along the ground (built, and out of budget)
+  let ground: ArrayLike<number> = bed;
+  const groundAt = (x: number, y: number) => {
+    const i = Math.min(stage.nx - 1, Math.max(0, Math.round(x)));
+    const j = Math.min(stage.ny - 1, Math.max(0, Math.round(y)));
+    return Math.max(ground[j * stage.nx + i]!, stage.level);
+  };
+  const cursorRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.75, 1.1, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  cursorRing.rotation.x = -Math.PI / 2;
+  cursorRing.scale.setScalar(L);
+  cursorRing.renderOrder = 4;
+  cursorRing.visible = false;
+  scene.add(cursorRing);
+  const ribbon = (color: number) => {
+    const m = new THREE.Mesh(
+      new THREE.BufferGeometry(),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    m.renderOrder = 3;
+    m.visible = false;
+    scene.add(m);
+    return m;
+  };
+  const built = ribbon(0xffffff);
+  const short = ribbon(0xd94a3a);
+  /** A flat strip a wall's width (1.5 cells) from a to b, lying on the ground. */
+  function lay(m: THREE.Mesh, a: [number, number], b: [number, number]): void {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 1e-6) {
+      m.visible = false;
+      return;
+    }
+    const n = Math.max(1, Math.ceil(len * 2));
+    const px = (-(b[1] - a[1]) / len) * 0.75;
+    const py = ((b[0] - a[0]) / len) * 0.75;
+    const pos = new Float32Array((n + 1) * 6);
+    const index: number[] = [];
+    for (let i = 0; i <= n; i++) {
+      const x = a[0] + ((b[0] - a[0]) * i) / n;
+      const y = a[1] + ((b[1] - a[1]) * i) / n;
+      const h = groundAt(x, y) + 0.3 * L;
+      pos.set([(x - px) * L, h, (y - py) * L, (x + px) * L, h, (y + py) * L], i * 6);
+      if (i < n) index.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+    }
+    m.geometry.dispose();
+    m.geometry = new THREE.BufferGeometry();
+    m.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    m.geometry.setIndex(index);
+    m.visible = true;
+  }
+  let buildKey = '';
 
   const stone = new THREE.Mesh(stoneGeometry(), new THREE.MeshLambertMaterial({ color: 0x8a8378, flatShading: true }));
   stone.visible = false;
@@ -229,12 +299,16 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
   const follow = look.follow;
   const headEye = follow ? at(follow.eye) : aimEye;
   const headTarget = follow ? at(follow.target) : aimTarget;
+  const buildEye = look.build ? at(look.build.eye) : aimEye;
+  const buildTarget = look.build ? at(look.build.target) : aimTarget;
   camera.position.copy(aimEye);
   camera.lookAt(aimTarget);
-  // 0 = the aim camera, 1 = the follow camera; `shown` is what the camera was last set to, so a
-  // camera moved by hand (the test hook) stays put until the blend changes
+  // blend: 0 = the aim camera, 1 = the follow camera; toBuild: 0 = that, 1 = the build camera.
+  // `shown` is what the camera was last set to, so a camera moved by hand (the test hook) stays put
+  // until a blend changes
   let blend = 0;
-  let shown = 0;
+  let toBuild = 0;
+  let shown = '0:0';
   const lookTarget = new THREE.Vector3();
 
   const raycaster = new THREE.Raycaster();
@@ -280,12 +354,13 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
       });
     },
     resetCamera() {
-      shown = NaN;
+      shown = '';
     },
     follow(seconds, dt) {
+      if (look.build) toBuild = seconds === 'build' ? Math.min(1, toBuild + dt / 1.2) : Math.max(0, toBuild - dt / 1.2);
       if (!follow) return;
       let goal = 0;
-      if (seconds !== null) {
+      if (typeof seconds === 'number') {
         const u = Math.min(1, Math.max(0, (seconds - follow.from) / (follow.to - follow.from)));
         goal = u * u * (3 - 2 * u);
       }
@@ -309,15 +384,68 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
       const y = hit.z / L;
       return x >= 0 && y >= 0 && x <= stage.nx - 1 && y <= stage.ny - 1 ? [x, y] : null;
     },
+    pickGround(nx, ny) {
+      raycaster.setFromCamera(new THREE.Vector2(nx, ny), camera);
+      const { origin: o, direction: d } = raycaster.ray;
+      // march along the ray in half cells until it passes under the ground, then halve back to it
+      const step = 0.5 * L;
+      const far = Math.hypot(stage.nx * L, stage.ny * L) + o.distanceTo(new THREE.Vector3((stage.nx * L) / 2, stage.level, (stage.ny * L) / 2));
+      const inside = (x: number, y: number) => x >= 0 && y >= 0 && x <= stage.nx - 1 && y <= stage.ny - 1;
+      const below = (t: number) => {
+        const x = (o.x + d.x * t) / L;
+        const y = (o.z + d.z * t) / L;
+        return inside(x, y) && o.y + d.y * t <= groundAt(x, y);
+      };
+      for (let t = step; t <= far; t += step) {
+        if (!below(t)) continue;
+        let lo = t - step;
+        let hi = t;
+        for (let i = 0; i < 12; i++) {
+          const mid = (lo + hi) / 2;
+          if (below(mid)) hi = mid;
+          else lo = mid;
+        }
+        return [(o.x + d.x * hi) / L, (o.z + d.z * hi) / L];
+      }
+      return null;
+    },
+    setGround(b) {
+      ground = b;
+      buildKey = '';
+    },
+    setBuild(b) {
+      const key = b ? JSON.stringify(b) : '';
+      if (key === buildKey) return;
+      buildKey = key;
+      cursorRing.visible = !!b;
+      built.visible = false;
+      short.visible = false;
+      if (!b) return;
+      cursorRing.position.set(b.cursor[0] * L, groundAt(b.cursor[0], b.cursor[1]) + 0.3 * L, b.cursor[1] * L);
+      if (!b.start) return;
+      if (b.end) lay(built, b.start, b.end);
+      lay(short, b.end ?? b.start, b.cursor);
+    },
+    stickStep(ax, ay) {
+      // the camera's forward and right, flattened onto the ground, in cells
+      const f = new THREE.Vector3();
+      camera.getWorldDirection(f);
+      const len = Math.hypot(f.x, f.z) || 1;
+      const fx = f.x / len;
+      const fy = f.z / len;
+      return [ax * -fy - ay * fx, ax * fx - ay * fy];
+    },
     tick(seconds) {
       clock += seconds;
       const s = markerFree ? 1 + 0.08 * Math.sin(clock * 5) : 1;
       marker.scale.setScalar(s * k);
-      if (blend !== shown) {
-        shown = blend;
+      if (`${blend}:${toBuild}` !== shown) {
+        shown = `${blend}:${toBuild}`;
         const e = blend * blend * (3 - 2 * blend);
-        camera.position.lerpVectors(aimEye, headEye, e);
-        camera.lookAt(lookTarget.lerpVectors(aimTarget, headTarget, e));
+        const b = toBuild * toBuild * (3 - 2 * toBuild);
+        camera.position.lerpVectors(aimEye, headEye, e).lerp(buildEye, b);
+        lookTarget.lerpVectors(aimTarget, headTarget, e);
+        camera.lookAt(lookTarget.lerp(buildTarget, b));
       }
     },
     dispose() {

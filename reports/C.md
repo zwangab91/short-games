@@ -309,5 +309,44 @@ speed; whether the funnel's 200 m walls read as walls or as odd terrain (they ar
 bed, like the reflector); the fjord's length (15 runs, about 9 minutes of watching, against the
 spec's 35 minutes; owner question 3 applies).
 
-Not done in C3: wall drawing and erasing with refunds (the reflector and the funnel are fixed
-helpers, owner questions 7 and 12); the dredge half of "Funnel and dredge".
+Not done in that pull request: wall drawing and erasing (below, in the next one); the dredge half
+of "Funnel and dredge".
+
+The fjord merged to main on 16 December 2026 as `d524c9a` (pull request #22), with `npm run check`
+and CI (check and ownership) green; `demos/big-wave.html` on main has all three stages.
+
+### C3 continued: drawing walls (16 December 2026)
+
+- **Players draw their own Reflector and Funnel walls.** Between runs, the Walls button (W, or X
+  on a pad) opens a panel with a row for each wall family owned on the stage: Draw, Helper, Clear,
+  and how much wall is used of the budget. Drag with the mouse or a finger to lay a straight wall
+  (a white ribbon shows what will stand, red past where the budget runs out); click or tap a wall
+  to take it down. On a pad the stick moves a ring (up is away from the camera), A starts and ends
+  a wall, B takes one down. Drawing the Funnel lifts the camera over the head of the fjord, where
+  the whole funnel fits on screen.
+- **The budget is the helper's length.** Each owned level buys exactly the wall its helper uses
+  (lake Reflector 78, 153, 234 m; fjord Reflector 540, 1060, 1620 m; fjord Funnel 2360, 3160,
+  3960 m). Taking a wall down gives its length back. A family stands on its drawn walls or on its
+  helper, never both; Helper puts the helper back. Walls never stand on the scored strip, and every
+  flag is inside that strip (a test holds both), so no wall scores by itself. Owner question 14.
+- **Save version 4:** drawn walls per family in each stage's record; version 3 saves migrate with
+  none drawn (helpers standing), and loads check every wall is inside the grid.
+- **The tuning still uses the helpers.** The sweep and the scripted buyer are unchanged, and their
+  tables did not move; a player's own walls can do better or worse than the helper.
+- **The pad's stick now aims relative to the camera** (up is away from it), for the drop marker
+  too: on the fjord, where the camera looks along the fjord, up used to move the marker sideways.
+
+Checks run for drawing (16 December 2026, in this container):
+
+| Check | Result |
+|---|---|
+| `npx vitest run games/big-wave` | 63 tests pass: budgets equal the helpers, walls shortened to fit and never over budget, crossing walls pay once, never on the scored strip, every flag inside it, erasing frees the cells, drawn walls replace their family's helper only, saved walls checked, version 3 to 4 migration |
+| `npm run smoke -w games/big-wave` | The earlier checks plus 15 for the wall tools on the finished fjord: W opens them, a mouse drag builds a Funnel wall with its preview, a click takes it down, pad A, stick, A builds one and B takes it down, a run plays with a drawn wall, a reload keeps it, Helper restores the helper |
+
+Screenshots (smoke test): `fjord-draw.png` (a wall being dragged, with the panel),
+`fjord-drawn.png` (the wall standing, 380 m of 2360 m used), `fjord-walls.png`.
+
+What a person still has to check: drawing with a real mouse, finger and pad (the smoke test drives
+synthetic events); whether walls one cell thick are easy enough to hit with a click on the lake,
+where a cell is 3 m; whether straight walls are enough or the owner wants the parabola assist back
+as a snap (question 14).
