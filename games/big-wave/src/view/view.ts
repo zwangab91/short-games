@@ -49,18 +49,23 @@ interface Look {
   /** Turn of the flags about the vertical, so their pennants face the camera. */
   flagTurn: number;
   /**
+   * Cells to widen the best-run line beyond the scored shore, either side in y: the fjord scores a
+   * narrow strip up its valley, and the line reads better drawn across the valley floor.
+   */
+  markWiden: number;
+  /**
    * A second camera (metres, as fractions of width and depth like eye and target) that the view
    * glides to between `from` and `to` seconds after impact: the run-up, close.
    */
   follow?: { eye: [number, number, number]; target: [number, number, number]; from: number; to: number };
 }
 const LOOKS: Record<StageKey, Look> = {
-  pond: { range: [-0.55, 1.1], depthScale: 0.35, normalScale: [4], eye: [-0.41, 13, -0.4], target: [0.54, -1.3, 0.54], fog: [26, 60], finish: 'post', marks: 1, flagTurn: 0 },
-  lake: { range: [-19, 32], depthScale: 9, normalScale: [40, 28, 20, 14, 10], eye: [-0.126, 7.67, 1.174], target: [0.692, -1, 0.398], fog: [30, 70], finish: 'boathouse', marks: 1, flagTurn: 0 },
+  pond: { range: [-0.55, 1.1], depthScale: 0.35, normalScale: [4], eye: [-0.41, 13, -0.4], target: [0.54, -1.3, 0.54], fog: [26, 60], finish: 'post', marks: 1, flagTurn: 0, markWiden: 0 },
+  lake: { range: [-19, 32], depthScale: 9, normalScale: [40, 28, 20, 14, 10], eye: [-0.126, 7.67, 1.174], target: [0.692, -1, 0.398], fog: [30, 70], finish: 'boathouse', marks: 1, flagTurn: 0, markWiden: 0 },
   // the fjord is long: aim from behind the drop looking up its length, then follow the wave to the head
   fjord: {
     range: [-150, 300], depthScale: 120, normalScale: [30, 22, 15, 10, 7],
-    eye: [-0.157, 5.3, 0.505], target: [0.706, -1.25, 0.505], fog: [40, 90], finish: 'trees', marks: 0.35, flagTurn: Math.PI / 2,
+    eye: [-0.157, 5.3, 0.505], target: [0.706, -1.25, 0.505], fog: [40, 90], finish: 'trees', marks: 0.35, flagTurn: Math.PI / 2, markWiden: 12,
     follow: { eye: [0.569, 3.74, 0.505], target: [0.882, 0, 0.505], from: 25, to: 55 },
   },
 };
@@ -285,7 +290,9 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
       (water.material as THREE.ShaderMaterial).uniforms.normalScale!.value = n[Math.min(level, n.length - 1)]!;
     },
     setBest(runUp) {
-      setTerrainMarks(terrain, runUp === null ? [] : [{ height: stage.level + runUp, color: 0xffffff, region: stage.targetShore }]);
+      const t = stage.targetShore;
+      const region = { x0: t.x0, x1: t.x1, y0: Math.max(0, t.y0 - look.markWiden), y1: Math.min(stage.ny - 1, t.y1 + look.markWiden) };
+      setTerrainMarks(terrain, runUp === null ? [] : [{ height: stage.level + runUp, color: 0xffffff, region }]);
     },
     pick(nx, ny) {
       raycaster.setFromCamera(new THREE.Vector2(nx, ny), camera);

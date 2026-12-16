@@ -156,6 +156,9 @@ export const LAKE: StageDef = {
 /**
  * The fjord: 5.1 km by 1.9 km of 20 m cells, 150 m deep, closed at the west by the mountains. It
  * narrows toward its head (east), where a delta front climbs to a valley rising to the tree line.
+ * The run-up counts on a strip 5 cells wide along the valley's axis, where the flags and the
+ * finish stand: splash up the valley's steep sides is not progress toward the trees, and the
+ * funnel's walls run either side of the strip, never in it.
  */
 export const FJORD: StageDef = {
   id: 'fjord',
@@ -173,7 +176,7 @@ export const FJORD: StageDef = {
   fixedDrop: [60, 48],
   aimMinDepth: 100,
   aimZone: { x0: 2, y0: 2, x1: 150, y1: 93 },
-  targetShore: { x0: 196, y0: 30, x1: 255, y1: 66 },
+  targetShore: { x0: 196, y0: 46, x1: 255, y1: 50 },
   flags: [
     { id: 'flag1', x: 211, y: 48 },
     { id: 'flag2', x: 219, y: 48 },
@@ -192,7 +195,8 @@ export const FJORD: StageDef = {
   ],
   aimOwned: true,
   reflector: { focal: 5, halfWidth: [8, 13, 18], height: 120 },
-  funnel: { throat: [200, 3, 240], mouths: [[190, 9], [178, 15], [166, 21]], height: 60 },
+  // walls 200 m high: lower ones are overtopped by the biggest falls and do nothing (measured)
+  funnel: { throat: [200, 3, 240], mouths: [[190, 9], [178, 15], [166, 21]], height: 200 },
 };
 
 export const STAGES = { pond: POND, lake: LAKE, fjord: FJORD } as const;

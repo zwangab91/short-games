@@ -10,13 +10,13 @@ const root = new URL('../../', import.meta.url).pathname;
 const imp = async (p) => (await runnerImport(root + p, { root, configFile: false, logLevel: 'error' })).module;
 const { WaterRef } = await imp('water/src/index.ts');
 const { FJORD, stageBed } = await imp('games/big-wave/src/rules/stages.ts');
-const { reflectorBed, funnelBed, splashFor, runSteps } = await imp('games/big-wave/src/sim/setup.ts');
+const { wallsBed, funnelCells, reflectorCells, splashFor, runSteps } = await imp('games/big-wave/src/sim/setup.ts');
 
 const s = process.env.RUNSECONDS ? { ...FJORD, runSeconds: Number(process.env.RUNSECONDS) } : FJORD;
 const base = stageBed(s);
 function run(drop, mass, impact, reflector, funnel) {
-  let bed = reflectorBed(s, base, drop, reflector);
-  bed = funnelBed(s, bed, funnel);
+  const bed = wallsBed(s, base, drop, { reflector, funnel });
+  const walls = new Set([...funnelCells(s, funnel), ...reflectorCells(s, drop, reflector)]);
   const depth = bed.map((b) => Math.max(0, s.level - b));
   const w = new WaterRef({ nx: s.nx, ny: s.ny, cell: s.cell, bed, depth, friction: s.friction, wetDepth: s.wetDepth });
   w.resetHighWater();
@@ -28,16 +28,20 @@ function run(drop, mass, impact, reflector, funnel) {
     w.step(s.dt);
     if (i % 25 === 0) for (const d of w.depth) peak = Math.max(peak, d);
   }
-  // the valley: the highest wet bed in a strip along the fjord's axis at the head
+  // the valley: the highest wet ground within 10 cells of the axis at the head. Wall cells are
+  // skipped: water piled against a wall puts its crest in the record, and that is not run-up (an
+  // earlier version of this script counted it and overstated the funnel's gain)
   const axis = s.flags[s.flags.length - 1];
-  const valley = w.highestWetBed({ x0: s.targetShore.x0, y0: axis.y - 4, x1: s.nx - 1, y1: axis.y + 4 }) - s.level;
+  let valley = -Infinity;
+  for (let y = axis.y - 10; y <= axis.y + 10; y++)
+    for (let x = s.targetShore.x0; x < s.nx; x++) if (!walls.has(y * s.nx + x)) valley = Math.max(valley, w.highWater[y * s.nx + x] - s.level);
   return { runUp: w.highestWetBed(s.targetShore) - s.level, valley, peak };
 }
 const t0 = Date.now();
 console.log('| drop | mass | impact | reflector | funnel | run-up (m) | valley (m) | peak depth (m) |');
 const drops = process.argv[2] ? JSON.parse(process.argv[2]) : [s.fixedDrop];
 const combos = process.argv[3] ? JSON.parse(process.argv[3]) : [[s.mass.length - 1, s.impact.length - 1]];
-const funnels = process.argv[4] ? JSON.parse(process.argv[4]) : [0, s.funnel.length];
+const funnels = process.argv[4] ? JSON.parse(process.argv[4]) : [0, s.funnel.mouths.length];
 const reflectors = process.argv[5] ? JSON.parse(process.argv[5]) : [0];
 for (const drop of drops)
   for (const [m, i] of combos)

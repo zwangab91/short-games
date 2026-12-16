@@ -131,8 +131,8 @@ export function reflectorCells(s: StageDef, drop: readonly [number, number], lev
 /**
  * The cells of the funnel at a level (1 = the first purchase): two walls from the level's mouth to
  * the throat at the shoreline, then up the shore to the channel's end, mirrored about the finish's
- * row. Unlike the reflector they run onto the scored shore: that is the point of a funnel. A wall
- * counts for the run-up only if the water goes over it.
+ * row. They stand either side of the scored strip, never in it (a test holds the fjord to that), so
+ * water piled against a wall never counts as run-up.
  */
 export function funnelCells(s: StageDef, level: number): number[] {
   const f = s.funnel;

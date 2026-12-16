@@ -109,9 +109,10 @@ describe('setup: where drops may land, and the reflector', () => {
       const span = Math.max(...at.map(([, y]) => Math.abs(y - post.y)));
       expect(span).toBeGreaterThan(prevSpan);
       prevSpan = span;
-      // the channel runs past the finish post, and the post itself stays clear
+      // the channel runs past the finish post; no wall stands on the scored strip, so a wall crest never counts as run-up
       expect(Math.max(...xs)).toBeGreaterThan(post.x);
-      expect(set.has(post.y * FJORD.nx + post.x)).toBe(false);
+      const t = FJORD.targetShore;
+      for (const [x, y] of at) expect(x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1).toBe(false);
       // raised by `height` over the water or the ground, whichever is higher; nothing else touched
       const walls = funnelBed(FJORD, bed, lv);
       for (let c = 0; c < bed.length; c++) expect(walls[c]).toBe(set.has(c) ? Math.max(bed[c]!, FJORD.level) + f.height : bed[c]);
