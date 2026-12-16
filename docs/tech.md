@@ -442,6 +442,13 @@ Rules for tests:
 - Packaging workflow from A2, started by hand or by a tag.
 - Browser demo: `VITE_DEMO=1` build, zipped for itch.io and ready for a static host. **Uploading
   or deploying is the owner's step or needs the owner's yes each time.**
+- Preview site, as built (16 December 2026, the owner said yes): GitHub Pages serves the
+  `gh-pages` branch at https://zwangab91.github.io/short-games/. `tools/pages.mjs` builds it: every
+  game with a `demos/<game>.html` on main, rebuilt with `VITE_DEMO=1` (so House Edge shows its
+  demo cut), plus an index page. `.github/workflows/pages.yml` rebuilds and pushes it, and runs
+  only when started by hand (Actions, pages, Run workflow): merging to main never redeploys. It
+  is a work-in-progress preview with draft text, so it checks `npm run provenance` without
+  `--release`. The page is public to anyone with the address.
 - Steam upload: a manually started workflow that runs steamcmd with a dedicated build account.
   The owner creates that account and the secrets (the template above uses `STEAM_USERNAME`,
   `STEAM_CONFIG_VDF`, `STEAM_APP_ID` with the `game-ci/steam-deploy` action). Uploading a build

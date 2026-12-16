@@ -14,3 +14,4 @@ steamworks_sdk*/
 steam_appid.txt
 *.vdf
 .env*
+_site/
