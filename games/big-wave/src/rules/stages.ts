@@ -187,11 +187,12 @@ export const FJORD: StageDef = {
   displayStep: 1,
   beachStep: 5.5,
   aimGrid: { xs: [62, 150, 22], ys: [33, 63, 15] },
+  // the splash at x1, the 3 km crossing fast, the run-up at the head slower, the tail fast: about 38 s a run
   speeds: [
     { until: 8, x: 1 },
-    { until: 70, x: 4 },
-    { until: 110, x: 2 },
-    { until: Infinity, x: 6 },
+    { until: 65, x: 5 },
+    { until: 105, x: 2.5 },
+    { until: Infinity, x: 8 },
   ],
   aimOwned: true,
   reflector: { focal: 5, halfWidth: [8, 13, 18], height: 120 },
