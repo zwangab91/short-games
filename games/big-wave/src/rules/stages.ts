@@ -13,7 +13,7 @@ export interface Flag {
   y: number;
 }
 
-export type StageKey = 'pond' | 'lake';
+export type StageKey = 'pond' | 'lake' | 'fjord';
 
 export interface StageDef {
   id: StageKey;
@@ -66,6 +66,13 @@ export interface StageDef {
    * crest above the still water, m.
    */
   reflector?: { focal: number; halfWidth: number[]; height: number };
+  /**
+   * The Funnel family: two walls converging from a mouth out on the water to a throat at the
+   * shoreline, then running on up the shore as a narrow channel, centred on the finish's row. Fixed
+   * in place (they do not follow the drop). throat: [x, half-width, x where the channel ends], cells;
+   * mouths: [x, half-width] per level; height: crest above the water or the ground under it, m.
+   */
+  funnel?: { throat: [number, number, number]; mouths: [number, number][]; height: number };
   /** Aim points the tuning sweep tries, cells: [from, to, step] along x and y (only allowed ones are kept). */
   aimGrid: { xs: [number, number, number]; ys: [number, number, number] };
 }
@@ -146,7 +153,49 @@ export const LAKE: StageDef = {
   reflector: { focal: 5, halfWidth: [8, 13, 18], height: 10 },
 };
 
-export const STAGES = { pond: POND, lake: LAKE } as const;
+/**
+ * The fjord: 5.1 km by 1.9 km of 20 m cells, 150 m deep, closed at the west by the mountains. It
+ * narrows toward its head (east), where a delta front climbs to a valley rising to the tree line.
+ */
+export const FJORD: StageDef = {
+  id: 'fjord',
+  nx: 256,
+  ny: 96,
+  cell: 20,
+  level: 0,
+  dt: 0.08,
+  // CFL 0.5 holds up to 796 m of water at dt 80 ms
+  guardDepth: 790,
+  friction: 0.02,
+  wetDepth: 0.4,
+  runSeconds: 130,
+  seed: 3,
+  fixedDrop: [60, 48],
+  aimMinDepth: 100,
+  aimZone: { x0: 2, y0: 2, x1: 150, y1: 93 },
+  targetShore: { x0: 196, y0: 30, x1: 255, y1: 66 },
+  flags: [
+    { id: 'flag1', x: 211, y: 48 },
+    { id: 'flag2', x: 219, y: 48 },
+    { id: 'post', x: 227, y: 48 },
+  ],
+  mass: [2e6, 4e6, 8e6, 16e6, 32e6],
+  impact: [8, 6.5, 5],
+  displayStep: 1,
+  beachStep: 5.5,
+  aimGrid: { xs: [62, 150, 22], ys: [33, 63, 15] },
+  speeds: [
+    { until: 8, x: 1 },
+    { until: 70, x: 4 },
+    { until: 110, x: 2 },
+    { until: Infinity, x: 6 },
+  ],
+  aimOwned: true,
+  reflector: { focal: 5, halfWidth: [8, 13, 18], height: 120 },
+  funnel: { throat: [200, 3, 240], mouths: [[190, 9], [178, 15], [166, 21]], height: 60 },
+};
+
+export const STAGES = { pond: POND, lake: LAKE, fjord: FJORD } as const;
 export type StageId = keyof typeof STAGES;
 
 const smooth = (a: number, b: number, x: number): number => {
@@ -239,11 +288,40 @@ export function lakeBed(s: StageDef = LAKE): Float64Array {
   return bed;
 }
 
+/** The fjord's terrain: see FJORD. */
+export function fjordBed(s: StageDef = FJORD): Float64Array {
+  const { nx, ny } = s;
+  const noise = valueNoise(nx, ny, 9, s.seed);
+  const bed = new Float64Array(nx * ny);
+  const axis = 48;
+  for (let y = 0; y < ny; y++)
+    for (let x = 0; x < nx; x++) {
+      const n = noise[y * nx + x]!;
+      // the fjord's half-width: 28 cells for most of its length, 20 at the head; the valley a broad delta, 20 narrowing to 14
+      const half = x < 140 ? 28 : x < 186 ? 28 - (8 * (x - 140)) / 46 : 20 - (6 * Math.min(1, (x - 186) / 69));
+      const d = Math.abs(y - axis);
+      // the floor: 150 m deep; at the head a delta front climbs to the shore at x = 200, then the valley rises 300 m over 1 km
+      const floor = x < 186 ? -150 + 8 * n : x < 200 ? -150 + (150 * (x - 186)) / 14 + 4 * n : (300 * (x - 200)) / 55 + 3 * n;
+      // the mountains: walls rising 600 m within 3 cells of the fjord's edge; the west end closed the same way
+      const side = smooth(half - 1, half + 3, d);
+      const west = 1 - smooth(2, 6, x);
+      const wall = 600 + 40 * n;
+      let b = floor + (wall - floor) * Math.max(side, west);
+      // a rock spur from the north wall partway along (something for the reflector to work around)
+      const ds = Math.hypot(x - 100, (y - 22) * 1.5);
+      b = Math.max(b, 80 - 260 * smooth(2, 8, ds));
+      bed[y * nx + x] = b;
+    }
+  return bed;
+}
+
 export function stageBed(s: StageDef): Float64Array {
   switch (s.id) {
     case 'pond':
       return pondBed(s);
     case 'lake':
       return lakeBed(s);
+    case 'fjord':
+      return fjordBed(s);
   }
 }

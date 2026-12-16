@@ -86,11 +86,12 @@ describe('progress', () => {
     expect(back.source).toBe('main');
     expect(back.data).toEqual(d);
     expect(validateProgress({ ...d.stages.pond!, spray: -1 })).toBe(false);
-    expect(validateProgress({ ...d.stages.pond!, owned: { mass: 1.5, impact: 0, aim: 0, reflector: 0 } })).toBe(false);
+    expect(validateProgress({ ...d.stages.pond!, owned: { mass: 1.5, impact: 0, aim: 0, reflector: 0, funnel: 0 } })).toBe(false);
+    expect(validateProgress({ ...d.stages.pond!, owned: { mass: 1, impact: 0, aim: 0, reflector: 0 } })).toBe(false); // no funnel: a version 2 record
     expect(validateSave({ ...d, current: 'lake' })).toBe(false); // the lake is locked until the pond is finished
   });
 
-  it('a version 1 save (the pond alone) migrates to version 2 with nothing lost', async () => {
+  it('a version 1 save (the pond alone) migrates to the current version with nothing lost', async () => {
     const kv = memoryKV();
     const v1 = { stage: 'pond', spray: 77, owned: { mass: 3, impact: 1, aim: 1 }, best: 0.31, flags: [true, true, false], runs: 9, finished: false, aim: [88, 18], earned: 900 };
     // write it the way C2's build did, through the kit at version 1
@@ -99,7 +100,23 @@ describe('progress', () => {
     const { data, source } = await store.load();
     expect(source).toBe('main');
     expect(data.current).toBe('pond');
-    expect(data.stages.pond).toEqual({ ...v1, owned: { mass: 3, impact: 1, aim: 1, reflector: 0 } });
+    expect(data.stages.pond).toEqual({ ...v1, owned: { mass: 3, impact: 1, aim: 1, reflector: 0, funnel: 0 } });
+  });
+
+  it('a version 2 save (pond and lake, no Funnel) migrates to version 3 with nothing lost', async () => {
+    const kv = memoryKV();
+    const pond = { stage: 'pond', spray: 12, owned: { mass: 4, impact: 2, aim: 1, reflector: 0 }, best: 0.5, flags: [true, true, true], runs: 12, finished: true, aim: [96, 58], earned: 3000 };
+    const lake = { stage: 'lake', spray: 340, owned: { mass: 2, impact: 1, aim: 1, reflector: 2 }, best: 4.1, flags: [true, false, false], runs: 8, finished: false, aim: [86, 64], earned: 1200 };
+    const v2 = { current: 'lake', stages: { pond, lake } };
+    // written the way the C3 lake build did, through the kit at version 2
+    await createSave(kv, { game: 'big-wave', version: 2, defaults: () => v2 }).save(v2);
+    const store = createSave<SaveData>(kv, { game: 'big-wave', version: SAVE_VERSION, defaults: newSave, migrate: migrateSave, validate: validateSave });
+    const { data, source } = await store.load();
+    expect(source).toBe('main');
+    expect(data).toEqual({
+      current: 'lake',
+      stages: { pond: { ...pond, owned: { ...pond.owned, funnel: 0 } }, lake: { ...lake, owned: { ...lake.owned, funnel: 0 } } },
+    });
   });
 
   it('the lake opens when the pond is finished, with Aim owned and its own spray', () => {
@@ -110,11 +127,23 @@ describe('progress', () => {
     d.stages.pond!.finished = true;
     expect(enterStage(d, 'lake')).toBe(true);
     expect(d.current).toBe('lake');
-    expect(d.stages.lake!.owned).toEqual({ mass: 0, impact: 0, aim: 1, reflector: 0 });
+    expect(d.stages.lake!.owned).toEqual({ mass: 0, impact: 0, aim: 1, reflector: 0, funnel: 0 });
     expect(d.stages.lake!.spray).toBe(0);
     expect(validateSave(d)).toBe(true);
     // going back keeps both records
     expect(enterStage(d, 'pond')).toBe(true);
     expect(d.stages.lake).toBeDefined();
+  });
+
+  it('the fjord opens when the lake is finished', () => {
+    const d = newSave();
+    d.stages.pond!.finished = true;
+    expect(enterStage(d, 'lake')).toBe(true);
+    expect(isUnlocked(d, 'fjord')).toBe(false);
+    expect(enterStage(d, 'fjord')).toBe(false);
+    d.stages.lake!.finished = true;
+    expect(enterStage(d, 'fjord')).toBe(true);
+    expect(d.stages.fjord!.owned).toEqual({ mass: 0, impact: 0, aim: 1, reflector: 0, funnel: 0 });
+    expect(validateSave(d)).toBe(true);
   });
 });

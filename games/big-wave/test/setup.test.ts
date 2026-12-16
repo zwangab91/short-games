@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LAKE, POND, STAGES, stageBed, type StageDef } from '../src/rules/stages';
-import { aimAllowed, clampAim, flagHeight, reflectorBed, reflectorCells, runSteps, splashFor, stageHash } from '../src/sim/setup';
+import { FJORD, LAKE, POND, STAGES, stageBed, type StageDef } from '../src/rules/stages';
+import { aimAllowed, clampAim, flagHeight, funnelBed, funnelCells, reflectorBed, reflectorCells, runSteps, splashFor, stageHash, wallsBed } from '../src/sim/setup';
 
 describe.each(Object.values(STAGES).map((s) => [s.id, s] as [string, StageDef]))('setup, %s: what each upgrade level means to the solver', (_, POND) => {
   it('Mass sets the splash volume, about x2 per level', () => {
@@ -90,5 +90,40 @@ describe('setup: where drops may land, and the reflector', () => {
     }
     expect(reflectorCells(LAKE, drop, 0)).toEqual([]);
     expect(reflectorCells(POND, drop, 1)).toEqual([]);
+  });
+
+  it('the funnel: two walls mirrored about the finish row, a wider mouth each level, up the valley past the post', () => {
+    const f = FJORD.funnel!;
+    const post = FJORD.flags[FJORD.flags.length - 1]!;
+    const bed = stageBed(FJORD);
+    let prevSpan = 0;
+    for (let lv = 1; lv <= f.mouths.length; lv++) {
+      const cells = funnelCells(FJORD, lv);
+      const at = cells.map((c) => [c % FJORD.nx, Math.floor(c / FJORD.nx)] as const);
+      // mirrored: every cell has its twin across the post's row
+      const set = new Set(cells);
+      for (const [x, y] of at) expect(set.has((2 * post.y - y) * FJORD.nx + x)).toBe(true);
+      // the mouth opens wider and further out each level
+      const xs = at.map(([x]) => x);
+      expect(Math.min(...xs)).toBeLessThanOrEqual(f.mouths[lv - 1]![0] + 1);
+      const span = Math.max(...at.map(([, y]) => Math.abs(y - post.y)));
+      expect(span).toBeGreaterThan(prevSpan);
+      prevSpan = span;
+      // the channel runs past the finish post, and the post itself stays clear
+      expect(Math.max(...xs)).toBeGreaterThan(post.x);
+      expect(set.has(post.y * FJORD.nx + post.x)).toBe(false);
+      // raised by `height` over the water or the ground, whichever is higher; nothing else touched
+      const walls = funnelBed(FJORD, bed, lv);
+      for (let c = 0; c < bed.length; c++) expect(walls[c]).toBe(set.has(c) ? Math.max(bed[c]!, FJORD.level) + f.height : bed[c]);
+    }
+    expect(funnelCells(FJORD, 0)).toEqual([]);
+    expect(funnelCells(LAKE, 1)).toEqual([]);
+  });
+
+  it('wallsBed puts up the reflector, then the funnel, exactly as the sweep does', () => {
+    const bed = stageBed(FJORD);
+    const drop: [number, number] = [70, 48];
+    expect(wallsBed(FJORD, bed, drop, { reflector: 2, funnel: 3 })).toEqual(funnelBed(FJORD, reflectorBed(FJORD, bed, drop, 2), 3));
+    expect(wallsBed(FJORD, bed, drop, { reflector: 0, funnel: 0 })).toEqual(Float64Array.from(bed));
   });
 });

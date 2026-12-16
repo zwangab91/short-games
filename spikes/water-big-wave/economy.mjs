@@ -28,12 +28,13 @@ const start = startOwned(s);
 const buyer = simulateBuyer(physics, economy, start);
 
 // the designer's reference placement for every level combination (what the scripted buyer aims at),
-// reference[reflector][mass][impact]
+// reference[reflector][funnel][mass][impact]
 const reflectorLevels = physics.reflected?.length ?? 0;
-const reference = Array.from({ length: reflectorLevels + 1 }, (_, r) => physics.fixed.map((row, m) => row.map((_, i) => {
-  const ref = referenceRun(physics, { mass: m, impact: i, aim: 1, reflector: r }, economy);
+const funnelLevels = physics.funneled?.[0]?.length ?? 0;
+const reference = Array.from({ length: reflectorLevels + 1 }, (_, r) => Array.from({ length: funnelLevels + 1 }, (_, f) => physics.fixed.map((row, m) => row.map((_, i) => {
+  const ref = referenceRun(physics, { mass: m, impact: i, aim: 1, reflector: r, funnel: f }, economy);
   return { at: ref.at, runUp: ref.run.runUp, flags: ref.run.flags };
-})));
+}))));
 const out = {
   note: 'Written by spikes/water-big-wave/economy.mjs from content/tuning/' + id + '.physics.json. Do not edit by hand.',
   stage: id, hash: physics.hash, dt: physics.dt, runSteps: physics.runSteps, flagHeights: physics.flagHeights,
@@ -54,13 +55,15 @@ lines.push(`## ${id[0].toUpperCase() + id.slice(1)}`, '', `Written by \`sweep.mj
   `${physics.runSteps} steps (${s.runSeconds} s) per run. Run-up is the highest wet bed on the target shore above the still water.`,
   `${physics.candidates.length} aim points tried.${start.aim ? ' Aim is owned from the start.' : ''}`, '');
 lines.push(`### Run-up by level, from the fixed drop point and from the best aim point (${unit})`, '');
-lines.push(`| Mass (m^3) | Impact radius (cells) |${reflectorLevels ? ' Reflector |' : ''} fixed point | best aimed | aimed at | peak depth (m) |`,
-  `|---|---|${reflectorLevels ? '---|' : ''}---|---|---|---|`);
-for (let r = 0; r <= reflectorLevels; r++)
-  physics.fixed.forEach((row, m) => row.forEach((f, i) => {
-    const ref = reference[r][m][i];
-    lines.push(`| ${s.mass[m]} | ${s.impact[i]} |${reflectorLevels ? ` ${r ? s.reflector.halfWidth[r - 1] + ' cells' : 'none'} |` : ''} ${r ? '' : fmt(f.runUp)} | ${fmt(ref.runUp)} | ${ref.at.join(', ')} | ${f.peakDepth} |`);
-  }));
+lines.push(`| Mass (m^3) | Impact radius (cells) |${reflectorLevels ? ' Reflector |' : ''}${funnelLevels ? ' Funnel |' : ''} fixed point | best aimed | aimed at | peak depth (m) |`,
+  `|---|---|${reflectorLevels ? '---|' : ''}${funnelLevels ? '---|' : ''}---|---|---|---|`);
+for (let fl = 0; fl <= funnelLevels; fl++)
+  for (let r = 0; r <= reflectorLevels; r++)
+    physics.fixed.forEach((row, m) => row.forEach((f, i) => {
+      const ref = reference[r][fl][m][i];
+      const walls = (reflectorLevels ? ` ${r ? s.reflector.halfWidth[r - 1] + ' cells' : 'none'} |` : '') + (funnelLevels ? ` ${fl ? 'level ' + fl : 'none'} |` : '');
+      lines.push(`| ${s.mass[m]} | ${s.impact[i]} |${walls} ${r || fl ? '' : fmt(f.runUp)} | ${fmt(ref.runUp)} | ${ref.at.join(', ')} | ${f.peakDepth} |`);
+    }));
 lines.push('', `Flags stand at ${physics.flagHeights.map(fmt).join(', ')} ${unit} (the last is the finish).`, '');
 lines.push('### Economy chosen by designEconomy()', '', '```json', JSON.stringify(economy, null, 1), '```', '');
 lines.push('### The scripted buyer', '', 'Buys, whenever it can afford it, the next level with the best run-up gain per cost; aims at the reference point once it owns Aim.', '');

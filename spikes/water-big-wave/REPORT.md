@@ -5,7 +5,7 @@ One section per stage, each rewritten by `node spikes/water-big-wave/economy.mjs
 <!-- stage:pond -->
 ## Pond
 
-Written by `sweep.mjs` and `economy.mjs` on 2026-12-15. All run-ups come from WaterRef
+Written by `sweep.mjs` and `economy.mjs` on 2026-12-16. All run-ups come from WaterRef
 (the CPU twin of the reference solver) on the stage's real grid (160 x 112 cells of 0.1 m), dt 0.006 s,
 1333 steps (8 s) per run. Run-up is the highest wet bed on the target shore above the still water.
 48 aim points tried.
@@ -57,7 +57,8 @@ Flags stand at 8.7, 19.3, 40.0 cm (the last is the finish).
   "aim": [
    260
   ],
-  "reflector": []
+  "reflector": [],
+  "funnel": []
  }
 }
 ```
@@ -89,7 +90,7 @@ Targets: finish in runs 10 to 16, wait at most 3, first purchase after run 1, ai
 <!-- stage:lake -->
 ## Lake
 
-Written by `sweep.mjs` and `economy.mjs` on 2026-12-15. All run-ups come from WaterRef
+Written by `sweep.mjs` and `economy.mjs` on 2026-12-16. All run-ups come from WaterRef
 (the CPU twin of the reference solver) on the stage's real grid (160 x 160 cells of 3 m), dt 0.04 s,
 1100 steps (44 s) per run. Run-up is the highest wet bed on the target shore above the still water.
 28 aim points tried. Aim is owned from the start.
@@ -192,7 +193,8 @@ Flags stand at 3.15, 6.01, 10.41 m (the last is the finish).
    40,
    140,
    490
-  ]
+  ],
+  "funnel": []
  }
 }
 ```

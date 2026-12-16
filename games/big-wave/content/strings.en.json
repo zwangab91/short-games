@@ -9,6 +9,11 @@
     "by": "ai-draft",
     "note": "Stage 2 title."
   },
+  "stage.fjord": {
+    "text": "The fjord",
+    "by": "ai-draft",
+    "note": "Stage 3 title."
+  },
   "place.pond": {
     "text": "the pond",
     "by": "ai-draft",
@@ -18,6 +23,10 @@
     "text": "the lake",
     "by": "ai-draft",
     "note": "Same, stage 2."
+  },
+  "place.fjord": {
+    "text": "the fjord",
+    "by": "ai-draft"
   },
   "hud.spray": {
     "text": "{n} spray",
@@ -44,6 +53,11 @@
     "by": "ai-draft",
     "note": "The stage goal, top left, stage 2."
   },
+  "hud.goal.fjord": {
+    "text": "Reach the tree line at {h}",
+    "by": "ai-draft",
+    "note": "{h} is the finish height in metres."
+  },
   "hud.goal.done.pond": {
     "text": "The pond is done",
     "by": "ai-draft",
@@ -53,6 +67,10 @@
     "text": "The lake is done",
     "by": "ai-draft",
     "note": "Goal line once the boathouse is wet."
+  },
+  "hud.goal.done.fjord": {
+    "text": "The fjord is done",
+    "by": "ai-draft"
   },
   "hud.live": {
     "text": "{h}",
@@ -118,6 +136,26 @@
     "text": "hillside",
     "by": "ai-draft",
     "note": "Lake, Mass level 4 (64000 m^3 of splash)."
+  },
+  "stone.fjord.0": {
+    "text": "rockslide",
+    "by": "ai-draft"
+  },
+  "stone.fjord.1": {
+    "text": "cliff collapse",
+    "by": "ai-draft"
+  },
+  "stone.fjord.2": {
+    "text": "buttress",
+    "by": "ai-draft"
+  },
+  "stone.fjord.3": {
+    "text": "mountainside",
+    "by": "ai-draft"
+  },
+  "stone.fjord.4": {
+    "text": "the whole ridge",
+    "by": "ai-draft"
   },
   "prompt.drop.mouse": {
     "text": "Click {place} to drop the {stone}",
@@ -224,6 +262,10 @@
     "by": "ai-draft",
     "note": "Travel button on the lake."
   },
+  "button.to.fjord": {
+    "text": "On to the fjord",
+    "by": "ai-draft"
+  },
   "card.runup": {
     "text": "Run-up {h}",
     "by": "ai-draft",
@@ -270,7 +312,7 @@
     "note": "Upgrade family."
   },
   "shop.mass.line": {
-    "text": "A heavier stone: twice the water in the splash.",
+    "text": "Something heavier falls: twice the water in the splash.",
     "by": "ai-draft",
     "note": "One-line description."
   },
@@ -304,6 +346,14 @@
     "by": "ai-draft",
     "note": "One-line description."
   },
+  "shop.funnel.name": {
+    "text": "Funnel",
+    "by": "ai-draft"
+  },
+  "shop.funnel.line": {
+    "text": "Two walls at the head of the fjord that squeeze the wave into the valley. Wider mouth each level.",
+    "by": "ai-draft"
+  },
   "shop.buy": {
     "text": "Buy · {n}",
     "by": "ai-draft",
@@ -329,15 +379,24 @@
     "by": "ai-draft",
     "note": "Stage-complete card title, stage 2."
   },
+  "done.title.fjord": {
+    "text": "Fjord done",
+    "by": "ai-draft"
+  },
   "done.body.pond": {
     "text": "The water reached the post. The lake is open: bigger falls, a boathouse to reach, and a wall to bend the wave. The pond stays open too.",
     "by": "ai-draft",
     "note": "Stage-complete card body."
   },
   "done.body.lake": {
-    "text": "The water reached the boathouse. That is the end of this build: the fjord comes later. The lake stays open: try for a higher line.",
+    "text": "The water reached the boathouse. The fjord is open: whole mountainsides, a tree line to reach, and walls to squeeze the wave. The lake stays open too.",
     "by": "ai-draft",
     "note": "Stage-complete card body, stage 2."
+  },
+  "done.body.fjord": {
+    "text": "The water reached the trees. That is the end of this build. The fjord stays open: try for a higher line.",
+    "by": "ai-draft",
+    "note": "Stage-complete card body, stage 3."
   },
   "nogl": {
     "text": "This browser cannot run the water. It needs WebGL2 with floating-point render targets, which most desktop browsers have.",

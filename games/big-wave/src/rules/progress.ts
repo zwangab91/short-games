@@ -1,5 +1,5 @@
 /* What the player owns and has done: currency, levels, bests, flags, per stage. Pure and
-   unit-tested. Saved with the kit's createSave (version 2: one record per stage). The water itself
+   unit-tested. Saved with the kit's createSave (version 3: one record per stage). The water itself
    is never saved. Each stage keeps its own spray: the spec resets sizes on a new stage, and a pond's
    leftover spray would buy half the lake. */
 import { flagWet, sprayFor, startOwned, type Economy, type Family, type Owned, type RunResult } from './economy';
@@ -27,7 +27,7 @@ export interface SaveData {
   stages: Partial<Record<StageKey, Progress>>;
 }
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export function newProgress(stage: StageDef): Progress {
   return { stage: stage.id, spray: 0, owned: startOwned(stage), best: null, flags: Array(stage.flags.length).fill(false), runs: 0, finished: false, aim: null, earned: 0 };
@@ -37,11 +37,20 @@ export function newSave(): SaveData {
   return { current: 'pond', stages: { pond: newProgress(STAGES.pond) } };
 }
 
-/** Version 1 held the pond's record alone, without the Reflector family. */
+/**
+ * One version at a time (the kit chains them). Version 1 held the pond's record alone, without the
+ * Reflector family; version 2 had no Funnel family.
+ */
 export function migrateSave(data: unknown, from: number): unknown {
   if (from === 1) {
-    const p = data as Progress & { owned: Omit<Owned, 'reflector'> };
-    return { current: 'pond', stages: { pond: { ...p, stage: 'pond', owned: { ...p.owned, reflector: 0 } } } } satisfies SaveData;
+    const p = data as Progress & { owned: Omit<Owned, 'reflector' | 'funnel'> };
+    return { current: 'pond', stages: { pond: { ...p, stage: 'pond', owned: { ...p.owned, reflector: 0 } } } };
+  }
+  if (from === 2) {
+    const s = data as { current: StageKey; stages: Record<string, Progress & { owned: Omit<Owned, 'funnel'> }> };
+    const stages: Partial<Record<StageKey, Progress>> = {};
+    for (const [k, p] of Object.entries(s.stages)) stages[k as StageKey] = { ...p, owned: { ...p.owned, funnel: 0 } };
+    return { current: s.current, stages } satisfies SaveData;
   }
   return data;
 }
@@ -54,7 +63,7 @@ export function validateProgress(d: unknown): d is Progress {
     Number.isFinite(p.spray) &&
     p.spray >= 0 &&
     !!p.owned &&
-    [p.owned.mass, p.owned.impact, p.owned.aim, p.owned.reflector].every((n) => Number.isInteger(n) && n >= 0) &&
+    [p.owned.mass, p.owned.impact, p.owned.aim, p.owned.reflector, p.owned.funnel].every((n) => Number.isInteger(n) && n >= 0) &&
     (p.best === null || Number.isFinite(p.best)) &&
     Array.isArray(p.flags) &&
     p.flags.length === STAGES[p.stage].flags.length &&

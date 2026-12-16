@@ -65,7 +65,7 @@ export function stageHash(s: StageDef): number {
   const physics = {
     nx: s.nx, ny: s.ny, cell: s.cell, level: s.level, dt: s.dt, friction: s.friction, wetDepth: s.wetDepth,
     runSeconds: s.runSeconds, seed: s.seed, fixedDrop: s.fixedDrop, aimMinDepth: s.aimMinDepth, aimZone: s.aimZone,
-    targetShore: s.targetShore, flags: s.flags, mass: s.mass, impact: s.impact, reflector: s.reflector,
+    targetShore: s.targetShore, flags: s.flags, mass: s.mass, impact: s.impact, reflector: s.reflector, funnel: s.funnel,
   };
   let h = hash32(JSON.stringify(physics));
   // sample the terrain at full precision, rounded to a micrometre so that ulp noise does not matter
@@ -76,6 +76,10 @@ export function stageHash(s: StageDef): number {
   if (s.reflector) {
     const walls = s.reflector.halfWidth.map((_, k) => reflectorCells(s, s.fixedDrop, k + 1).join(','));
     h = hash32(h + ':walls:' + walls.join('|'));
+  }
+  if (s.funnel) {
+    const walls = s.funnel.mouths.map((_, k) => funnelCells(s, k + 1).join(','));
+    h = hash32(h + ':funnel:' + walls.join('|'));
   }
   return h;
 }
@@ -122,6 +126,45 @@ export function reflectorCells(s: StageDef, drop: readonly [number, number], lev
     }
   }
   return [...set].sort((a, b) => a - b);
+}
+
+/**
+ * The cells of the funnel at a level (1 = the first purchase): two walls from the level's mouth to
+ * the throat at the shoreline, then up the shore to the channel's end, mirrored about the finish's
+ * row. Unlike the reflector they run onto the scored shore: that is the point of a funnel. A wall
+ * counts for the run-up only if the water goes over it.
+ */
+export function funnelCells(s: StageDef, level: number): number[] {
+  const f = s.funnel;
+  if (!f || level < 1) return [];
+  const [mx, mw] = f.mouths[Math.min(level, f.mouths.length) - 1]!;
+  const [tx, tw, ex] = f.throat;
+  const cy = s.flags[s.flags.length - 1]!.y;
+  const set = new Set<number>();
+  for (const side of [-1, 1]) {
+    const legs = [
+      { x0: mx, y0: cy + side * mw, x1: tx, y1: cy + side * tw },
+      { x0: tx, y0: cy + side * tw, x1: ex, y1: cy + side * tw },
+    ];
+    for (const g of legs) for (const c of cellsInShape(s.nx, s.ny, { kind: 'segment', ...g, radius: 0.75 })) set.add(c);
+  }
+  return [...set].sort((a, b) => a - b);
+}
+
+/** The bed with the funnel standing: wall cells raised to `height` above the water or the ground, whichever is higher. */
+export function funnelBed(s: StageDef, bed: ArrayLike<number>, level: number): Float64Array {
+  const out = Float64Array.from(bed);
+  if (!s.funnel) return out;
+  for (const c of funnelCells(s, level)) out[c] = Math.max(out[c]!, s.level) + s.funnel.height;
+  return out;
+}
+
+/**
+ * The bed with every wall the player owns standing at this drop point: the reflector's first, then
+ * the funnel's. The game and spikes/water-big-wave both build the solver's bed through this.
+ */
+export function wallsBed(s: StageDef, bed: ArrayLike<number>, drop: readonly [number, number], owned: { reflector: number; funnel: number }): Float64Array {
+  return funnelBed(s, reflectorBed(s, bed, drop, owned.reflector), owned.funnel);
 }
 
 /** The bed with the reflector standing: wall cells raised to the crest height (never lowered). */

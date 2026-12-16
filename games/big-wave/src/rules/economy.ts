@@ -1,4 +1,4 @@
-/* The pond's economy, computed from the solver's numbers (docs/games/02-big-wave.md section 6).
+/* Each stage's economy, computed from the solver's numbers (docs/games/02-big-wave.md section 6).
 
    Pure: spikes/water-big-wave/economy.mjs calls designEconomy() on the physics table the sweep
    wrote and saves the result as content/tuning/<stage>.json, which the game reads. A unit test
@@ -6,8 +6,8 @@
 
 import type { StageDef, StageKey } from './stages';
 
-export type Family = 'mass' | 'impact' | 'aim' | 'reflector';
-export const FAMILIES: Family[] = ['mass', 'impact', 'aim', 'reflector'];
+export type Family = 'mass' | 'impact' | 'aim' | 'reflector' | 'funnel';
+export const FAMILIES: Family[] = ['mass', 'impact', 'aim', 'reflector', 'funnel'];
 
 /** One solver run as the sweep recorded it. */
 export interface RunResult {
@@ -32,6 +32,8 @@ export interface Physics {
   aimed: RunResult[][][];
   /** reflected[reflector level - 1][mass][impact][candidate], on stages with the Reflector family. */
   reflected?: RunResult[][][][];
+  /** funneled[reflector level][funnel level - 1][mass][impact][candidate], on stages with the Funnel family. */
+  funneled?: RunResult[][][][][];
 }
 
 export interface Economy {
@@ -50,11 +52,12 @@ export interface Owned {
   impact: number;
   aim: number;
   reflector: number;
+  funnel: number;
 }
 
 /** What a stage owns before its first purchase: nothing, except Aim on every stage after the pond. */
 export function startOwned(s: Pick<StageDef, 'aimOwned'>): Owned {
-  return { mass: 0, impact: 0, aim: s.aimOwned ? 1 : 0, reflector: 0 };
+  return { mass: 0, impact: 0, aim: s.aimOwned ? 1 : 0, reflector: 0, funnel: 0 };
 }
 
 export function sprayFor(e: Economy, runUp: number): number {
@@ -70,12 +73,17 @@ export function flagWet(e: Economy, flagHeight: number, reading: number | null):
 export function referenceRun(p: Physics, owned: Owned, e?: Economy): { run: RunResult; at: [number, number] } {
   const fixed = p.fixed[owned.mass]![owned.impact]!;
   if (owned.aim < 1) return { run: fixed, at: p.fixedDrop };
-  const runs = owned.reflector > 0 && p.reflected ? p.reflected[owned.reflector - 1]![owned.mass]![owned.impact]! : p.aimed[owned.mass]![owned.impact]!;
+  const runs =
+    owned.funnel > 0 && p.funneled
+      ? p.funneled[owned.reflector]![owned.funnel - 1]![owned.mass]![owned.impact]!
+      : owned.reflector > 0 && p.reflected
+        ? p.reflected[owned.reflector - 1]![owned.mass]![owned.impact]!
+        : p.aimed[owned.mass]![owned.impact]!;
   let best = 0;
   const value = (r: RunResult) => (e ? sprayFor(e, r.runUp) + r.flags.filter((f, k) => flagWet(e, p.flagHeights[k]!, f)).length * 1e6 : r.runUp);
   for (let i = 1; i < runs.length; i++) if (value(runs[i]!) > value(runs[best]!)) best = i;
-  // the fixed point is a candidate too, as long as no wall stands (the wall is built around the drop point)
-  if (owned.reflector > 0 || value(runs[best]!) >= value(fixed)) return { run: runs[best]!, at: p.candidates[best]! };
+  // the fixed point is a candidate too, as long as no wall stands (the sweep ran walls at the candidates only)
+  if (owned.reflector > 0 || owned.funnel > 0 || value(runs[best]!) >= value(fixed)) return { run: runs[best]!, at: p.candidates[best]! };
   return { run: fixed, at: p.fixedDrop };
 }
 
@@ -97,13 +105,14 @@ export interface BuyerLog {
  * The scripted buyer of section 6: after each run it buys, while it can, the next level whose
  * run-up gain per cost is best (gain measured with reference placements); otherwise it runs again.
  */
-export function simulateBuyer(p: Physics, e: Economy, start: Owned = { mass: 0, impact: 0, aim: 0, reflector: 0 }, maxRuns = 200): BuyerLog {
+export function simulateBuyer(p: Physics, e: Economy, start: Owned = { mass: 0, impact: 0, aim: 0, reflector: 0, funnel: 0 }, maxRuns = 200): BuyerLog {
   const owned: Owned = { ...start };
   const maxLevel: Owned = {
     mass: e.costs.mass.length,
     impact: e.costs.impact.length,
     aim: start.aim + e.costs.aim.length,
     reflector: e.costs.reflector.length,
+    funnel: e.costs.funnel.length,
   };
   const wet = p.flagHeights.map(() => false);
   const log: BuyerLog = { runs: 0, purchases: [], flagRuns: p.flagHeights.map(() => null), finishedOn: null, longestWait: 0, spray: [], runUps: [] };
@@ -166,7 +175,7 @@ export interface Targets {
   longestWait: number;
   /** The first purchase comes after this run. */
   firstPurchaseRun: number;
-  /** The stage's new idea (Aim on the pond, the reflector on the lake) is bought by this run... */
+  /** The stage's new idea (Aim on the pond, the reflector on the lake, the funnel in the fjord) is bought by this run... */
   idea: Family;
   ideaBy: number;
   /** ...and at least this many runs are played with it before the finish. */
@@ -178,6 +187,8 @@ export const TARGETS: Record<StageKey, Targets> = {
   pond: { finishRuns: [10, 16], longestWait: 3, firstPurchaseRun: 1, idea: 'aim', ideaBy: 7, runsWithIdea: 5 },
   // the lake teaches the reflector
   lake: { finishRuns: [12, 20], longestWait: 3, firstPurchaseRun: 1, idea: 'reflector', ideaBy: 7, runsWithIdea: 5 },
+  // the fjord teaches the funnel; the reflector comes back at level 0 (ideas carry over, sizes reset)
+  fjord: { finishRuns: [14, 22], longestWait: 3, firstPurchaseRun: 1, idea: 'funnel', ideaBy: 9, runsWithIdea: 5 },
 };
 
 type StageInfo = Pick<StageDef, 'id' | 'beachStep' | 'aimOwned'>;
@@ -223,20 +234,28 @@ export function designEconomy(p: Physics, s: StageInfo): Economy {
   const start = startOwned(s);
   const first = referenceRun(p, start).run.runUp;
   const margin = +(s.beachStep / 2).toFixed(4);
-  const levels = { mass: p.fixed.length - 1, impact: p.fixed[0]!.length - 1, aim: s.aimOwned ? 0 : 1, reflector: p.reflected?.length ?? 0 };
+  const levels = {
+    mass: p.fixed.length - 1,
+    impact: p.fixed[0]!.length - 1,
+    aim: s.aimOwned ? 0 : 1,
+    reflector: p.reflected?.length ?? 0,
+    funnel: p.funneled?.[0]?.length ?? 0,
+  };
   let bestE: Economy | null = null;
   let bestLoss = Infinity;
   const series = (base: number, growth: number, n: number) => Array.from({ length: n }, (_, k) => round(base * Math.pow(growth, k), 5));
   for (const power of [1, 1.25, 1.5]) {
     const reward = { unit: round(first / 2, 0.005), power, scale: 10 };
-    const firstEarn = sprayFor({ reward, flagBonus: [], costs: { mass: [], impact: [], aim: [], reflector: [] }, margin }, first);
+    const firstEarn = sprayFor({ reward, flagBonus: [], costs: { mass: [], impact: [], aim: [], reflector: [], funnel: [] }, margin }, first);
     const aimCosts = levels.aim ? [4, 8, 13, 20, 30, 45].map((k) => round(firstEarn * k, 5)) : [0];
     const reflectorBases = levels.reflector ? [2, 4, 8, 13, 20].map((k) => round(firstEarn * k, 5)) : [0];
+    const funnelBases = levels.funnel ? [2, 4, 8, 13, 20].map((k) => round(firstEarn * k, 5)) : [0];
     for (const growth of [1.6, 2, 2.5, 3, 3.5])
       for (const massBase of [1, 1.5, 2, 3].map((k) => round(firstEarn * k, 5)))
         for (const impactBase of [1.5, 2.5, 4, 6, 9].map((k) => round(firstEarn * k, 5)))
           for (const aimCost of aimCosts)
             for (const reflectorBase of reflectorBases)
+              for (const funnelBase of funnelBases)
               for (const bonus of [2, 4, 8].map((k) => round(firstEarn * k, 5))) {
                 const e: Economy = {
                   reward,
@@ -247,6 +266,7 @@ export function designEconomy(p: Physics, s: StageInfo): Economy {
                     impact: series(impactBase, growth, levels.impact),
                     aim: levels.aim ? [aimCost] : [],
                     reflector: series(reflectorBase, growth, levels.reflector),
+                    funnel: series(funnelBase, growth, levels.funnel),
                   },
                 };
                 const loss = pacingLoss(p, e, s);
