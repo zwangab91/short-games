@@ -24,6 +24,9 @@ withPage(
   async (page, check) => {
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
     const T = (fn, arg) => page.evaluate(fn, arg);
+    // Wait for the GPU to finish the solver steps queued so far (a blocking read): on software
+    // rendering a screenshot after a long stretch of steps can otherwise outlast its 30 s timeout.
+    const gpuSync = () => T(() => window.__test.stats());
 
     const s0 = await T(() => window.__test.snapshot());
     check(s0.phase === 'aim' && s0.simSteps === 0, 'test mode waits in the aim phase with still water');
@@ -42,6 +45,7 @@ withPage(
     await T(() => window.__test.advance(29 + 70));
     const mid = await T(() => window.__test.snapshot());
     check(mid.phase === 'sim' && mid.simSteps > 0, `the wave runs (${mid.simSteps} solver steps after 70 game steps)`);
+    await gpuSync();
     await page.screenshot({ path: out('wave.png') });
     const [w, h] = await T(() => window.__test.size());
     const px = await T(([x, y]) => window.__test.pixel(x, y), [Math.floor(w / 2), Math.floor(h / 2)]);
@@ -228,6 +232,7 @@ withPage(
     const lref = lakeTuning.reference[0][0][0][0];
     await T(([x, y]) => window.__test.drop(x, y), lref.at);
     await T(() => window.__test.advance(29 + 200));
+    await gpuSync();
     await page.screenshot({ path: out('lake-wave.png') });
     const lr1 = await T(() => window.__test.finishRun());
     const ltol = lakeTuning.economy.margin * 2 + 1e-6;
@@ -273,6 +278,7 @@ withPage(
     for (let i = 0; i < 400 && (await T(() => window.__test.snapshot().simSteps)) * fjordPhysics.dt < 75; i++) await T(() => window.__test.advance(10));
     const headCam = await T(() => window.__test.camera());
     check(headCam[0] > aimCam[0] + 2000, `the camera follows the wave up the fjord (x ${aimCam[0].toFixed(0)} m to ${headCam[0].toFixed(0)} m)`);
+    await gpuSync();
     await page.screenshot({ path: out('fjord-wave.png') });
     const fr1 = await T(() => window.__test.finishRun());
     const ftol = fjordTuning.economy.margin * 2 + 1e-6;
