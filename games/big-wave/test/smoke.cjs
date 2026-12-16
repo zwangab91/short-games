@@ -1,10 +1,12 @@
 /* Big Wave smoke test: opens the built game in headless Chromium (software WebGL), checks one run
    against the tuning sweep (the CPU solver on the same pond), drives every input path once, then
    lets a scripted player finish the pond the way the sweep's scripted buyer did, moves on to the
-   lake, and finishes that the same way.
+   lake and the fjord, and finishes those the same way.
    Screenshots: out/aim.png, out/wave.png, out/card.png, out/shop.png, out/pause.png, out/smoke.png (pond done),
    out/post.png (the wetted post, close), out/lake-aim.png, out/lake-wave.png, out/lake-shop.png,
-   out/lake-reflector.png (walls behind the drop), out/lake-done.png.
+   out/lake-reflector.png (walls behind the drop), out/lake-done.png, out/fjord-aim.png, out/fjord-shop.png,
+   out/fjord-wave.png (the follow camera at the head), out/fjord-funnel.png (walls at the head),
+   out/fjord-done.png.
    Times reported are game time (steps / 60), never headless frame times. */
 const path = require('path');
 const { withPage, fakeGamepad } = require('../../../tools/smoke-lib.cjs');
@@ -14,9 +16,11 @@ const physics = require('../content/tuning/pond.physics.json');
 const tuning = require('../content/tuning/pond.json');
 const lakePhysics = require('../content/tuning/lake.physics.json');
 const lakeTuning = require('../content/tuning/lake.json');
+const fjordPhysics = require('../content/tuning/fjord.physics.json');
+const fjordTuning = require('../content/tuning/fjord.json');
 
 withPage(
-  { dir: path.join(__dirname, '..', 'dist'), url: '/?test=1&seed=7&fresh=1', viewport: { width: 1280, height: 800 }, before: fakeGamepad, screenshot: out('lake-done.png') },
+  { dir: path.join(__dirname, '..', 'dist'), url: '/?test=1&seed=7&fresh=1', viewport: { width: 1280, height: 800 }, before: fakeGamepad, screenshot: out('fjord-done.png') },
   async (page, check) => {
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
     const T = (fn, arg) => page.evaluate(fn, arg);
@@ -135,7 +139,7 @@ withPage(
       for (let run = first + 1; run <= first + 40 && finished === null; run++) {
         const snap = await T(() => window.__test.snapshot());
         const o = snap.progress.owned;
-        const ref = tun.reference[o.reflector][o.mass][o.impact];
+        const ref = tun.reference[o.reflector][o.funnel][o.mass][o.impact];
         if (o.aim > 0) await T(([x, y]) => window.__test.drop(x, y), ref.at);
         else await T(() => window.__test.drop());
         // play it at the normal speed schedule, counting game steps
@@ -164,10 +168,19 @@ withPage(
           check(w.startsWith('1:'), `buying the Reflector puts walls behind the drop point (${w})`);
           await page.screenshot({ path: out('lake-reflector.png') });
         }
+        if (name === 'fjord' && o.funnel === 0 && (await T(() => window.__test.snapshot().progress.owned.funnel)) > 0) {
+          // the funnel just bought: its walls stand at the head of the fjord from the next run on
+          await T(() => window.__test.ui({ type: 'again' }));
+          const w = await T(() => window.__test.snapshot().walls);
+          check(w.split(':')[1] === '1', `buying the Funnel puts its walls up (${w})`);
+          await T(() => window.__test.camera([2900, 1200, 960], [4500, 0, 960]));
+          await page.screenshot({ path: out('fjord-funnel.png') });
+          await T(() => window.__test.cameraAuto());
+        }
       }
-      console.log(`  ${name}: run | mass impact aim refl | run-up GPU / CPU (m) | earned | spray | flags`);
+      console.log(`  ${name}: run | mass impact aim refl funnel | run-up GPU / CPU (m) | earned | spray | flags`);
       for (const l of log) {
-        console.log(`  ${String(l.run).padStart(3)} | ${l.owned.mass}    ${l.owned.impact}      ${l.owned.aim}   ${l.owned.reflector}  | ${l.runUp.toFixed(4)} / ${l.cpu.toFixed(4)}     | ${String(l.earned).padStart(6)} | ${String(l.spray).padStart(5)} | ${l.flags}${l.missed ? '  could not buy ' + l.missed : ''}`);
+        console.log(`  ${String(l.run).padStart(3)} | ${l.owned.mass}    ${l.owned.impact}      ${l.owned.aim}   ${l.owned.reflector}    ${l.owned.funnel}     | ${l.runUp.toFixed(4)} / ${l.cpu.toFixed(4)}     | ${String(l.earned).padStart(6)} | ${String(l.spray).padStart(5)} | ${l.flags}${l.missed ? '  could not buy ' + l.missed : ''}`);
       }
       const worst = Math.max(...log.map((l) => Math.abs(l.runUp - l.cpu)));
       check(worst <= tol, `${name}: every scripted run is within ${tol.toFixed(4)} m of the CPU sweep (worst ${worst.toFixed(4)})`);
@@ -212,7 +225,7 @@ withPage(
     await T(() => window.__test.ui({ type: 'shop', open: false }));
 
     // lake run 1 against the CPU sweep, with a look at the wave
-    const lref = lakeTuning.reference[0][0][0];
+    const lref = lakeTuning.reference[0][0][0][0];
     await T(([x, y]) => window.__test.drop(x, y), lref.at);
     await T(() => window.__test.advance(29 + 200));
     await page.screenshot({ path: out('lake-wave.png') });
@@ -232,5 +245,46 @@ withPage(
     await play('lake', lakeTuning, lakePhysics);
     await T(() => window.__test.advance(1));
     check((await T(() => window.__test.snapshot())).progress.finished, 'the lake is marked finished in the save');
+    const lakeDone = await page.textContent('.bw-done');
+    check(/fjord/i.test(lakeDone || ''), `the lake's done card offers the fjord ("${(lakeDone || '').slice(0, 60)}…")`);
+    await page.screenshot({ path: out('lake-done.png') });
+
+    // ---- on to the fjord, by the done card's button ----
+    const onward = await page.$('.bw-done [data-stage="fjord"]');
+    check(!!onward, "the lake's done card has a button to the fjord");
+    await (onward || (await page.$('.bw-travel [data-stage="fjord"]'))).click();
+    await T(() => window.__test.advance(1));
+    const f0 = await T(() => window.__test.snapshot());
+    check(f0.stage === 'fjord' && f0.phase === 'aim' && f0.progress.runs === 0 && f0.progress.spray === 0, 'the fjord starts with its own empty record');
+    check(f0.progress.owned.aim === 1 && f0.progress.owned.funnel === 0, 'the fjord starts with Aim owned and no funnel');
+    check((await T(() => window.__test.physicsHash)) === fjordPhysics.hash, 'the build carries the tuning made for this fjord');
+    check(/tree line/i.test((await page.textContent('.bw-goal')) || ''), `the fjord's goal is the tree line ("${await page.textContent('.bw-goal')}")`);
+    await page.screenshot({ path: out('fjord-aim.png') });
+    await T(() => window.__test.ui({ type: 'shop', open: true }));
+    const fshop = await page.textContent('.bw-shop');
+    check(/Funnel/.test(fshop || '') && /Reflector/.test(fshop || '') && !/Aim/.test(fshop || ''), 'the fjord shop sells the Funnel and the Reflector, not Aim again');
+    await page.screenshot({ path: out('fjord-shop.png') });
+    await T(() => window.__test.ui({ type: 'shop', open: false }));
+
+    // fjord run 1 against the CPU sweep; the camera follows the wave to the head and comes back
+    const aimCam = await T(() => window.__test.camera());
+    const fref = fjordTuning.reference[0][0][0][0];
+    await T(([x, y]) => window.__test.drop(x, y), fref.at);
+    for (let i = 0; i < 400 && (await T(() => window.__test.snapshot().simSteps)) * fjordPhysics.dt < 75; i++) await T(() => window.__test.advance(10));
+    const headCam = await T(() => window.__test.camera());
+    check(headCam[0] > aimCam[0] + 2000, `the camera follows the wave up the fjord (x ${aimCam[0].toFixed(0)} m to ${headCam[0].toFixed(0)} m)`);
+    await page.screenshot({ path: out('fjord-wave.png') });
+    const fr1 = await T(() => window.__test.finishRun());
+    const ftol = fjordTuning.economy.margin * 2 + 1e-6;
+    check(Math.abs(fr1.runUp - fref.runUp) <= ftol, `fjord run-up ${fr1.runUp.toFixed(3)} m matches the CPU sweep ${fref.runUp.toFixed(3)} m (within ${ftol.toFixed(3)})`);
+    check((await T(() => window.__test.snapshot().simSteps)) === fjordPhysics.runSteps, `a fjord run is ${fjordPhysics.runSteps} solver steps`);
+    await T(() => window.__test.ui({ type: 'again' }));
+    await T(() => window.__test.advance(120));
+    const backCam = await T(() => window.__test.camera());
+    check(Math.abs(backCam[0] - aimCam[0]) < 1, `and glides back behind the drop for the next aim (x ${backCam[0].toFixed(0)} m)`);
+
+    await play('fjord', fjordTuning, fjordPhysics);
+    await T(() => window.__test.advance(1));
+    check((await T(() => window.__test.snapshot())).progress.finished, 'the fjord is marked finished in the save');
   },
 );

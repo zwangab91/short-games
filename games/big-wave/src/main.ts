@@ -14,6 +14,7 @@ import {
 } from '@short/kit';
 import { WaterSim } from '@short/water';
 import table from '../content/strings.en.json';
+import fjordTuning from '../content/tuning/fjord.json';
 import lakeTuning from '../content/tuning/lake.json';
 import pondTuning from '../content/tuning/pond.json';
 import { type Economy, type Family, type RunResult } from './rules/economy';
@@ -33,7 +34,7 @@ import {
 } from './rules/progress';
 import { FALL_STEPS, newRun, speedAt, stepRun, type RunAction, type RunState } from './rules/run';
 import { STAGES, stageBed, type StageDef, type StageKey } from './rules/stages';
-import { flagHeight, flagRegion, reflectorBed, stageHash } from './sim/setup';
+import { flagHeight, flagRegion, stageHash, wallsBed } from './sim/setup';
 import { createHud, type UiAction } from './ui/hud';
 import { createView, type View } from './view/view';
 
@@ -56,11 +57,11 @@ const settings = await createSettings(platform, 'big-wave');
 interface Tuning {
   hash: number;
   economy: unknown;
-  /** reference[reflector][mass][impact]: the buyer's run at those levels. */
-  reference: { at: number[]; runUp: number; flags: (number | null)[] }[][][];
+  /** reference[reflector][funnel][mass][impact]: the buyer's run at those levels. */
+  reference: { at: number[]; runUp: number; flags: (number | null)[] }[][][][];
   buyer: { finishedOn: number | null; purchases: { run: number; family: Family }[] };
 }
-const TUNING: Record<StageKey, Tuning> = { pond: pondTuning as Tuning, lake: lakeTuning as Tuning };
+const TUNING: Record<StageKey, Tuning> = { pond: pondTuning as Tuning, lake: lakeTuning as Tuning, fjord: fjordTuning as Tuning };
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const uiRoot = document.querySelector<HTMLDivElement>('#ui')!;
@@ -80,7 +81,7 @@ interface Playing {
   flagHeights: number[];
   sim: WaterSim;
   view: View;
-  /** What the solver's bed holds now: plain, or reflector walls at a drop point. */
+  /** What the solver's bed holds now: plain, or the owned walls (reflector at a drop point, funnel). */
   walls: string;
 }
 
@@ -121,13 +122,13 @@ function stillWater(): void {
   cur.sim.resetHighWater();
 }
 
-/** Put the reflector walls (if owned) behind the drop point, and still the water around them. */
+/** Put the walls the player owns in place (the reflector behind the drop point, the funnel at the head), and still the water around them. */
 function placeWalls(force = false): void {
-  const lv = progress.owned.reflector;
-  const key = lv > 0 ? `${lv}:${run.drop[0]}:${run.drop[1]}` : 'plain';
+  const { reflector, funnel } = progress.owned;
+  const key = reflector > 0 || funnel > 0 ? `${reflector}:${funnel}:${reflector > 0 ? run.drop.join(':') : ''}` : 'plain';
   if (key === cur.walls && !force) return;
   cur.walls = key;
-  cur.sim.setBed(lv > 0 ? reflectorBed(cur.stage, cur.bed, run.drop, lv) : cur.bed);
+  cur.sim.setBed(key === 'plain' ? cur.bed : wallsBed(cur.stage, cur.bed, run.drop, progress.owned));
   stillWater();
 }
 
@@ -309,6 +310,7 @@ function update(): void {
   // the walls follow the aim point between runs (and appear the moment they are bought)
   if (run.phase === 'aim') placeWalls();
   if (run.phase === 'sim' && loop.step % 8 === 0) readLive();
+  cur.view.follow(run.phase === 'sim' || run.phase === 'scoring' ? run.solved * stage.dt : null, STEP);
 }
 
 /* ---- drawing ---- */
@@ -429,6 +431,12 @@ const hook = {
     return cur.tuning.hash;
   },
   stats: () => cur.sim.statsNow(cur.stage.targetShore),
+  /** Hand the camera back to the view after camera() moved it. */
+  cameraAuto(): number[] {
+    cur.view.resetCamera();
+    draw();
+    return cur.view.camera.position.toArray();
+  },
   /** Move the camera (metres) for screenshots; returns where it is. */
   camera(pos?: [number, number, number], target?: [number, number, number]): number[] {
     if (pos) cur.view.camera.position.set(...pos);

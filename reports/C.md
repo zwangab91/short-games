@@ -232,5 +232,82 @@ screen (the shading is steepened for small falls, display only); the lake's leng
 5 minutes of watching against the spec's 25 minutes; owner question 3 applies); real GPU speed on a
 160 x 160 grid at dt 40 ms.
 
-Not done in C3 tonight: wall drawing and erasing with refunds, the funnel and dredge tool, the
-fjord.
+The lake merged to main on 16 December 2026 as `208cb48` (pull request #20), with `npm run check`
+and CI green; `demos/big-wave.html` on main has the pond and the lake.
+
+### C3 continued: the fjord (16 December 2026)
+
+- **The fjord (stage 3) is playable, after the lake.** Finishing the lake opens it ("On to the
+  fjord" on the done card, or the travel button). 256 x 96 cells of 20 m (5.1 km by 1.9 km),
+  150 m deep, between 600 m mountain walls, with a delta and a valley at its head that rises to the
+  trees. Five falls from a 2 million m^3 rockslide to "the whole ridge" at 32 million m^3; Aim
+  owned from the start; drops west of a buoy line 1 km off the delta. Flags at 60.0 m and
+  103.6 m; the finish is the tree line at 145.7 m.
+- **New idea: the Funnel.** Two walls 200 m high at the head of the fjord, converging from a mouth
+  on the water to a throat at the shoreline and running on up the valley as a channel; three
+  levels, each with a wider mouth further out. Without it the best run-up anywhere is 124.3 m and
+  the trees stay dry; with it, x1.24, x1.44, x1.55 by level at full Mass and Impact, up to 191.5 m
+  with the reflector. The Reflector is sold again on the fjord (40, 140, 490).
+- **Its numbers come from the sweep.** `sweep.mjs fjord` (240 set-ups: 5 falls x 3 impacts x 4
+  reflector levels x 4 funnel levels, from 15 aim points; 17 minutes on 4 workers) and
+  `economy.mjs fjord`: Mass 20, 70, 245, 860; Impact 180, 630; Reflector 40, 140, 490; Funnel
+  260, 910, 3185. The buyer buys the Funnel after run 8 and finishes on run 15 (targets: 14 to 22
+  runs, Funnel by run 9, five runs with it).
+- **The camera follows the wave.** The fjord is too long for one camera to show both the drop and
+  the head, so while a run plays the camera glides from behind the drop to above the head and back
+  for the next aim (display only, owner question 13). The best-run line is drawn across the valley
+  floor; the HUD's text sits on a light panel so it reads over rock.
+- **Save version 3:** the Funnel family in every stage's record. Version 2 saves (pond and lake)
+  migrate; tested.
+
+Two things the first fjord sweep got wrong, found before anything merged:
+
+1. Funnel walls 60 m high were overtopped by the biggest falls and changed the run-up by -10% to
+   +10%; my exploration script had counted water piled against the walls as run-up and showed
+   x1.2 to x1.5. The walls are now 200 m and the script skips wall cells.
+2. The scored region spanned the whole valley, so splash up its steep sides read as 172 m while
+   the 145.7 m finish stayed dry. The run-up now counts on a strip 100 m wide up the valley's axis,
+   where the flags and the trees are (owner question 11); the funnel's walls run either side of it,
+   never on it (a test holds that).
+
+Owner questions 10 to 13 in `docs/questions/C.md`: the fjord's size (256 x 96, not 384 x 192),
+its finish (145.7 m, scored along the axis), the funnel as a fixed helper rather than drawn, and
+the follow camera. Each has a default and the game uses it.
+
+Checks run for the fjord (16 December 2026, in this container):
+
+| Check | Result |
+|---|---|
+| `npx vitest run games/big-wave` | 52 tests pass, three stages: economy equals the script's, buyer meets the targets, no dead ends, the funnel is needed (with every lower reflector level too), funnel walls mirrored and never on the scored strip, game and sweep build the walled bed the same way, version 2 to 3 save migration, the fjord's unlock |
+| `npm run smoke -w games/big-wave` | 62 checks pass; screenshots below looked at |
+| GPU against the CPU sweep | Every run-up identical on all 15 fjord runs (worst difference 0.0000 m), as on the pond and the lake |
+| Scripted player on the GPU | Finishes the fjord on run 15, the run the CPU buyer finished on |
+| Follow camera | Moves 3.7 km up the fjord while the wave crosses, and is back behind the drop 2 s after the score card |
+| Game time per fjord run at the normal playback speed | 39.0 s (9.1 min of watching for the fjord, plus aiming and shopping), after speeding up the crossing |
+
+The fjord as the scripted player went (GPU run-up = CPU sweep on every row):
+
+| Run | Mass | Impact | Reflector | Funnel | Run-up (m) | Spray earned |
+|---|---|---|---|---|---|---|
+| 1 | 0 | 0 | 0 | 0 | 5.67 | 20 |
+| 2 to 3 | 1 | 0 | 0 | 0 | 11.72 | 41 |
+| 4 | 2 | 0 | 0 | 0 | 22.29 | 79 |
+| 5 to 6 | 2 | 0 | 1 | 0 | 27.81 | 98 |
+| 7 to 8 | 3 | 0 | 1 | 0 | 49.71 | 175 |
+| 9 | 3 | 0 | 1 | 1 | 65.87 | 272 (flag 1) |
+| 10 to 12 | 3 | 1 | 2 | 1 | 82.56 | 291 |
+| 13 to 14 | 4 | 1 | 2 | 1 | 134.88 | 556 (flag 2), 476 |
+| 15 | 4 | 2 | 2 | 1 | 162.61 | 574 (the trees) |
+
+Screenshots in `games/big-wave/out/` (made by the smoke test, not committed): `lake-done.png` (the
+lake's done card with "On to the fjord"), `fjord-aim.png`, `fjord-shop.png`, `fjord-wave.png` (the
+follow camera at the head), `fjord-funnel.png` (the walls at the head), `fjord-done.png`.
+
+What a person still has to check: real GPU speed on the fjord's 256 x 96 grid (1,625 solver steps a
+run, about 24,600 cells, like the lake's); whether the follow camera's glide feels right at real
+speed; whether the funnel's 200 m walls read as walls or as odd terrain (they are drawn as raised
+bed, like the reflector); the fjord's length (15 runs, about 9 minutes of watching, against the
+spec's 35 minutes; owner question 3 applies).
+
+Not done in C3: wall drawing and erasing with refunds (the reflector and the funnel are fixed
+helpers, owner questions 7 and 12); the dredge half of "Funnel and dredge".

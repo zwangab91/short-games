@@ -16,6 +16,14 @@ export interface View {
   setBest(runUp: number | null): void;
   /** The Mass level of the stone in play: sets how strongly waves are shaded. */
   setMass(level: number): void;
+  /**
+   * Called once per rule step (`dt` seconds of game time), with the seconds simulated since impact
+   * while a run plays, or null between runs. On a stage whose look has a follow camera, the camera
+   * glides to it as the wave travels and back for the next aim, at the same pace at any frame rate.
+   */
+  follow(seconds: number | null, dt: number): void;
+  /** Put the camera back where the view keeps it, after a test moved it by hand. */
+  resetCamera(): void;
   /** Cell under a pointer in -1..1 coordinates, on the still water plane; null off the pond. */
   pick(nx: number, ny: number): [number, number] | null;
   tick(seconds: number): void;
@@ -37,10 +45,32 @@ interface Look {
   eye: [number, number, number];
   target: [number, number, number];
   fog: [number, number];
+  /** What stands at the finish: a post, a boathouse, or a stand of trees above the post. */
+  finish: 'post' | 'boathouse' | 'trees';
+  /** Size of flags and buoys against k (1 = the pond's share of the screen). */
+  marks: number;
+  /** Turn of the flags about the vertical, so their pennants face the camera. */
+  flagTurn: number;
+  /**
+   * Cells to widen the best-run line beyond the scored shore, either side in y: the fjord scores a
+   * narrow strip up its valley, and the line reads better drawn across the valley floor.
+   */
+  markWiden: number;
+  /**
+   * A second camera (metres, as fractions of width and depth like eye and target) that the view
+   * glides to between `from` and `to` seconds after impact: the run-up, close.
+   */
+  follow?: { eye: [number, number, number]; target: [number, number, number]; from: number; to: number };
 }
 const LOOKS: Record<StageKey, Look> = {
-  pond: { range: [-0.55, 1.1], depthScale: 0.35, normalScale: [4], eye: [-0.41, 13, -0.4], target: [0.54, -1.3, 0.54], fog: [26, 60] },
-  lake: { range: [-19, 32], depthScale: 9, normalScale: [40, 28, 20, 14, 10], eye: [-0.126, 7.67, 1.174], target: [0.692, -1, 0.398], fog: [30, 70] },
+  pond: { range: [-0.55, 1.1], depthScale: 0.35, normalScale: [4], eye: [-0.41, 13, -0.4], target: [0.54, -1.3, 0.54], fog: [26, 60], finish: 'post', marks: 1, flagTurn: 0, markWiden: 0 },
+  lake: { range: [-19, 32], depthScale: 9, normalScale: [40, 28, 20, 14, 10], eye: [-0.126, 7.67, 1.174], target: [0.692, -1, 0.398], fog: [30, 70], finish: 'boathouse', marks: 1, flagTurn: 0, markWiden: 0 },
+  // the fjord is long: aim from behind the drop looking up its length, then follow the wave to the head
+  fjord: {
+    range: [-150, 300], depthScale: 120, normalScale: [30, 22, 15, 10, 7],
+    eye: [-0.157, 5.3, 0.505], target: [0.706, -1.25, 0.505], fog: [40, 90], finish: 'trees', marks: 0.35, flagTurn: Math.PI / 2, markWiden: 12,
+    follow: { eye: [0.569, 3.74, 0.505], target: [0.882, 0, 0.505], from: 25, to: 55 },
+  },
 };
 const POND_WIDTH = 15.9;
 
@@ -102,8 +132,9 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
     const group = new THREE.Group();
     const h = height(f.x, f.y);
     group.position.set(f.x * L, h, f.y * L);
-    group.scale.setScalar(k);
-    if (last && stage.id === 'lake') {
+    group.scale.setScalar(k * look.marks * (last && look.finish === 'trees' ? 1.4 : 1));
+    group.rotation.y = look.flagTurn;
+    if (last && look.finish === 'boathouse') {
       // the boathouse: walls, a pitched roof, a door to the water; its sill is the finish line
       const wood = new THREE.MeshLambertMaterial({ color: 0x8b5e3c, flatShading: true });
       const walls = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.36, 0.4), wood);
@@ -116,7 +147,7 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
       band.position.y = 0.015;
       group.add(walls, band, roof);
       group.rotation.y = Math.PI / 2;
-    } else if (last) {
+    } else if (last && look.finish === 'post') {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.4, 8), new THREE.MeshLambertMaterial({ color: 0x7a5a3a, flatShading: true }));
       post.position.y = 0.7;
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.06, 8), new THREE.MeshLambertMaterial({ color: 0xd94a3a }));
@@ -136,6 +167,42 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
     return group;
   });
 
+  // the tree line: conifers on the valley floor from the finish post up, about 30 m tall, placed by a
+  // fixed hash so every load draws the same stand; none on the funnel's wall lines
+  if (look.finish === 'trees') {
+    const post = stage.flags[stage.flags.length - 1]!;
+    const walls = new Set<number>();
+    const f = stage.funnel;
+    if (f) for (const side of [-1, 1]) walls.add(post.y + side * f.throat[1]);
+    const spots: [number, number, number, number][] = [];
+    for (let x = post.x; x <= stage.nx - 4; x += 1.5)
+      for (let y = 2; y <= stage.ny - 3; y += 1.5) {
+        const hx = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+        const jx = (hx - Math.floor(hx)) * 1.2 - 0.6;
+        const hy = Math.sin(x * 39.346 + y * 11.135) * 24634.6345;
+        const jy = (hy - Math.floor(hy)) * 1.2 - 0.6;
+        const px = x + jx;
+        const py = y + jy;
+        if (px < post.x + 0.5 || px > stage.nx - 3) continue;
+        const h = height(px, py);
+        // on the valley floor only: not on the mountain walls (much higher than the floor here) and not in the water
+        const floor = height(px, post.y);
+        if (h <= stage.level + 2 || h > floor + 60) continue;
+        if (f && px <= f.throat[2] + 1 && [...walls].some((wy) => Math.abs(py - wy) < 1.6)) continue;
+        spots.push([px, py, h, 0.8 + 0.5 * (hx - Math.floor(hx))]);
+      }
+    const crown = new THREE.InstancedMesh(new THREE.ConeGeometry(9, 26, 6), new THREE.MeshLambertMaterial({ color: 0x2f5a3a, flatShading: true }), spots.length);
+    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.6, 2, 8, 5), new THREE.MeshLambertMaterial({ color: 0x5a4030 }), spots.length);
+    const m = new THREE.Matrix4();
+    spots.forEach(([px, py, h, sc], i) => {
+      m.makeScale(sc, sc, sc).setPosition(px * L, h + (8 + 13) * sc, py * L);
+      crown.setMatrixAt(i, m);
+      m.makeScale(sc, sc, sc).setPosition(px * L, h + 4 * sc, py * L);
+      trunk.setMatrixAt(i, m);
+    });
+    scene.add(crown, trunk);
+  }
+
   // the buoy line: the edge of the aim zone, marked on the water every few cells
   const zone = stage.aimZone;
   if (zone) {
@@ -146,8 +213,8 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
       const x = zone.x1 + 0.5;
       if (stage.level - height(x, j) <= 0) continue;
       const b = new THREE.Mesh(geo, mats[n++ % 2]);
-      b.position.set(x * L, stage.level + 0.02 * k, j * L);
-      b.scale.setScalar(k);
+      b.position.set(x * L, stage.level + 0.02 * k * look.marks, j * L);
+      b.scale.setScalar(k * look.marks);
       scene.add(b);
     }
   }
@@ -156,8 +223,19 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
   const cx = (stage.nx - 1) * L;
   const cz = (stage.ny - 1) * L;
   // from behind the drop point: the drop near, the beach and the finish far, the whole stage in frame
-  camera.position.set(look.eye[0] * cx, look.eye[1] * k, look.eye[2] * cz);
-  camera.lookAt(look.target[0] * cx, look.target[1] * k, look.target[2] * cz);
+  const at = (v: [number, number, number]) => new THREE.Vector3(v[0] * cx, v[1] * k, v[2] * cz);
+  const aimEye = at(look.eye);
+  const aimTarget = at(look.target);
+  const follow = look.follow;
+  const headEye = follow ? at(follow.eye) : aimEye;
+  const headTarget = follow ? at(follow.target) : aimTarget;
+  camera.position.copy(aimEye);
+  camera.lookAt(aimTarget);
+  // 0 = the aim camera, 1 = the follow camera; `shown` is what the camera was last set to, so a
+  // camera moved by hand (the test hook) stays put until the blend changes
+  let blend = 0;
+  let shown = 0;
+  const lookTarget = new THREE.Vector3();
 
   const raycaster = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -stage.level);
@@ -201,12 +279,27 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
         }
       });
     },
+    resetCamera() {
+      shown = NaN;
+    },
+    follow(seconds, dt) {
+      if (!follow) return;
+      let goal = 0;
+      if (seconds !== null) {
+        const u = Math.min(1, Math.max(0, (seconds - follow.from) / (follow.to - follow.from)));
+        goal = u * u * (3 - 2 * u);
+      }
+      // toward the head as fast as the wave asks; back to the aim camera over about a second and a half
+      blend = goal >= blend ? goal : Math.max(goal, blend - dt / 1.5);
+    },
     setMass(level) {
       const n = look.normalScale;
       (water.material as THREE.ShaderMaterial).uniforms.normalScale!.value = n[Math.min(level, n.length - 1)]!;
     },
     setBest(runUp) {
-      setTerrainMarks(terrain, runUp === null ? [] : [{ height: stage.level + runUp, color: 0xffffff, region: stage.targetShore }]);
+      const t = stage.targetShore;
+      const region = { x0: t.x0, x1: t.x1, y0: Math.max(0, t.y0 - look.markWiden), y1: Math.min(stage.ny - 1, t.y1 + look.markWiden) };
+      setTerrainMarks(terrain, runUp === null ? [] : [{ height: stage.level + runUp, color: 0xffffff, region }]);
     },
     pick(nx, ny) {
       raycaster.setFromCamera(new THREE.Vector2(nx, ny), camera);
@@ -220,6 +313,12 @@ export function createView(sim: WaterSim, stage: StageDef, bed: ArrayLike<number
       clock += seconds;
       const s = markerFree ? 1 + 0.08 * Math.sin(clock * 5) : 1;
       marker.scale.setScalar(s * k);
+      if (blend !== shown) {
+        shown = blend;
+        const e = blend * blend * (3 - 2 * blend);
+        camera.position.lerpVectors(aimEye, headEye, e);
+        camera.lookAt(lookTarget.lerpVectors(aimTarget, headTarget, e));
+      }
     },
     dispose() {
       scene.traverse((o) => {
