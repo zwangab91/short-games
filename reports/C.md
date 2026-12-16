@@ -162,10 +162,12 @@ green. `demos/big-wave.html` on main is the pond.
 
 ## C3: economy, lake, fjord (started 15 December 2026)
 
-**Status: C3's list is done** once pull request #23 merges: the sweep and tuning tables, the scripted
-buyer test, the Reflector and Funnel with drawing and erasing, the lake and the fjord, and the
-resonance and dredging trials with their verdicts (both cut). The sections below are in the order
-the work landed.
+**Status: C3 is done and merged to main** (16 December 2026, the last part as `8f06d4b`, pull
+request #23): the sweep and tuning tables, the scripted buyer test, the Reflector and Funnel with
+drawing and erasing, the lake and the fjord, and the resonance and dredging trials with their
+verdicts (both cut). The demo, `demos/big-wave.html`, has all three stages and wall drawing. The
+sections below are in the order the work landed. C4 (sea, mountain, ending, sandbox, sound, the
+demo cut, reels) was not on tonight's list and has not started.
 
 Done so far:
 
@@ -356,6 +358,10 @@ Checks run for drawing (16 December 2026, in this container):
 | `npm run check` | Passes: 320 unit tests in 31 files, content check, every build and every smoke test, in 1 min 55 s here (8 min 39 s before: the scripted play now steps the rules without drawing; game time per run is unchanged at 6.0, 23.3 and 39.0 s). PR #22's CI had taken 19.5 of its 20 minutes |
 | `demos/big-wave.html` | Rebuilt (637 kB); opened from disk with no network requests; a reflector wall drawn on the lake in it |
 | CI on the first push | The fjord's mid-wave screenshot outlasted Playwright's 30 s on CI's software GPU: about 940 queued solver steps had to finish first (PR #22's run took 23 s there). The smoke test now waits for the GPU with a blocking read before its three mid-wave screenshots |
+
+Drawing merged to main on 16 December 2026 as `8f06d4b` (pull request #23), with `npm run check`
+(1 min 56 s here) and CI (check in 5 min 22 s, and ownership) green; `demos/big-wave.html` on main
+has wall drawing.
 
 Screenshots (smoke test): `fjord-draw.png` (a wall being dragged, with the panel),
 `fjord-drawn.png` (the wall standing, 380 m of 2360 m used), `fjord-walls.png`.
