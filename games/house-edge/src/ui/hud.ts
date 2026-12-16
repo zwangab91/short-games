@@ -2,7 +2,7 @@
    the tool card, the two stamps, the chalk-line labels, night cards, the reveal and the cut to
    black. All readable text is DOM so it stays sharp at the low render resolution and on phones. */
 import type { Translate } from '@short/kit';
-import { DEVICES, NIGHTS, RESTART_FINGERS, WATCH_COST, chalkLines, explain, gaffOf, legal, liveLine, marks, p, type Verdict } from '../rules';
+import { DEVICES, GRAVEYARD, NIGHTS, RESTART_FINGERS, WATCH_COST, chalkLines, explain, gaffOf, legal, liveLine, marks, p, type Verdict } from '../rules';
 import { NIGHTS_AFTER_DEMO } from '../game/demo';
 import { TIMING, canContinue, caseOpen, type Controller } from '../game/controller';
 import type { ScreenPoint } from '../view/room';
@@ -20,6 +20,27 @@ export interface HudHandlers {
   wishlist(): void;
   /** Start a new run (the demo's last card). */
   again(): void;
+  /** Leave for the title screen (the end of a Graveyard Shift). */
+  toTitle(): void;
+}
+
+/** What the HUD needs to know about a Graveyard Shift that the rules do not. */
+export interface ShiftInfo {
+  /** The day (YYYY-MM-DD, UTC) of a daily shift, or null for a practice shift. */
+  day: string | null;
+  /** Most tables cleared in one shift before this one ended. */
+  best: number;
+  /** The platform took this shift's score for the day's board. */
+  sent: boolean;
+}
+
+export interface TitleOptions {
+  canContinue: boolean;
+  night: number;
+  onBegin(): void;
+  onContinue(): void;
+  /** The Graveyard Shift button; absent in the demo cut. `resume` is tables cleared in a shift in progress. */
+  shift?: { resume: number | null; best: number; onShift(): void };
 }
 
 export interface HudExtras {
@@ -27,6 +48,8 @@ export interface HudExtras {
   liveOdds: boolean;
   /** The demo cut has reached its end: show the wishlist card instead of the next night. */
   demoOver?: boolean;
+  /** During a Graveyard Shift. */
+  shift?: ShiftInfo;
   labels: { honest: ScreenPoint; crooked: ScreenPoint; stack: ScreenPoint; device: ScreenPoint; candle: ScreenPoint };
 }
 
@@ -52,7 +75,7 @@ function cls(e: HTMLElement, name: string, on: boolean): void {
 
 export interface Hud {
   update(c: Controller, x: HudExtras): void;
-  showTitle(opts: { canContinue: boolean; night: number; onBegin(): void; onContinue(): void }): void;
+  showTitle(opts: TitleOptions): void;
   hideTitle(): void;
 }
 
@@ -123,7 +146,8 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
   const cardBtn = el('button', 'card-btn', card);
   cardBtn.addEventListener('click', () => (demoEnd ? h.wishlist() : h.next()));
   const cardBtn2 = el('button', 'card-btn ghost', card);
-  cardBtn2.addEventListener('click', () => h.again());
+  // the second button: "again" on the demo's last card, "back to the title" when a shift ends
+  cardBtn2.addEventListener('click', () => (demoEnd ? h.again() : h.toTitle()));
   show(cardBtn2, false);
   let demoEnd = false;
   card.addEventListener('click', (e) => {
@@ -160,6 +184,8 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
     const s = c.run;
     const cur = s.current;
     const night = NIGHTS[s.night - 1]!;
+    const gy = s.mode === 'graveyard';
+    const candle = gy ? GRAVEYARD.candle : night.budget;
     const inTable = s.phase === 'case' || s.phase === 'reveal';
     const dev = DEVICES[cur.device];
 
@@ -173,11 +199,11 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
 
     // status
     show(status, !titleOn && s.phase !== 'done');
-    setText(nightEl, t('hud.night', { night: s.night, case: s.caseIndex + 1, cases: night.cases.length }));
+    setText(nightEl, gy ? t('hud.shift', { case: s.caseIndex + 1 }) : t('hud.night', { night: s.night, case: s.caseIndex + 1, cases: night.cases.length }));
     setText(wickEl, t('hud.wick', { wick: num(s.wick) }));
     setText(fingersEl, t('hud.fingers', { n: s.fingers }));
     setText(marksEl, t('hud.marks', { n: marks(s) }));
-    cls(wickEl, 'low', s.wick / night.budget < 0.15);
+    cls(wickEl, 'low', s.wick / candle < 0.15);
 
     // tally labels follow the chalk lines on screen
     const lines = chalkLines(cur.device, cur.gaff, c.shown.looks);
@@ -263,7 +289,25 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
     const cardOn = !titleOn && (s.phase === 'nightIntro' || s.phase === 'nightRestart' || s.phase === 'nightCleared' || s.phase === 'done');
     show(card, cardOn);
     if (cardOn) {
-      if (s.phase === 'nightIntro') {
+      const sh = x.shift ?? { day: null, best: 0, sent: false };
+      const kicker = sh.day ? t('shift.kicker.daily', { date: sh.day }) : t('shift.kicker.practice');
+      if (gy && s.phase === 'nightIntro') {
+        setText(cardKicker, kicker);
+        setText(cardTitle, t('shift.title'));
+        setText(cardBody, t('shift.body', { topup: num(GRAVEYARD.topup) }));
+        setText(cardSub, t(sh.day ? 'shift.sub.daily' : 'shift.sub.practice', { fingers: GRAVEYARD.fingers, wick: num(GRAVEYARD.candle) }));
+        setText(cardBtn, t('night.begin'));
+      } else if (gy) {
+        // the shift is over: the score, the best, and whether the day's board took it
+        const n = marks(s);
+        setText(cardKicker, kicker);
+        setText(cardTitle, t('shift.done.title', { n }));
+        setText(cardBody, t('shift.done.body'));
+        const best = n > sh.best ? t('shift.done.newBest') : t('shift.done.best', { best: sh.best });
+        setText(cardSub, sh.sent ? `${best} ${t('shift.done.board')}` : best);
+        setText(cardBtn, t('shift.again'));
+        setText(cardBtn2, t('shift.toTitle'));
+      } else if (s.phase === 'nightIntro') {
         setText(cardKicker, t('night.label', { n: s.night }));
         setText(cardTitle, t(`night.${night.id}.title`));
         setText(cardBody, t(`night.${night.id}.teaches`));
@@ -298,7 +342,7 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
         setText(cardBtn, t('done.again'));
       }
       demoEnd = !!x.demoOver;
-      show(cardBtn2, demoEnd);
+      show(cardBtn2, demoEnd || (gy && s.phase === 'done'));
       cardBtn.disabled = s.phase !== 'done' && !demoEnd && !canContinue(c);
     }
 
@@ -344,7 +388,7 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
     cls(root, 'dark', s.wick === 0 && s.phase === 'case');
   }
 
-  function showTitle(o: { canContinue: boolean; night: number; onBegin(): void; onContinue(): void }): void {
+  function showTitle(o: TitleOptions): void {
     title.replaceChildren();
     el('div', 'card-title big', title, t('title.name'));
     el('div', 'card-body', title, t('title.tagline'));
@@ -357,8 +401,16 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
       const b = el('button', 'card-btn', title, t('title.begin'));
       b.addEventListener('click', o.onBegin);
     }
+    if (o.shift) {
+      const sh = o.shift;
+      const g = el('button', 'card-btn ghost', title, sh.resume !== null ? t('title.shiftResume', { n: sh.resume }) : t('title.shift'));
+      g.addEventListener('click', sh.onShift);
+      if (sh.best > 0) el('div', 'card-sub', title, t('title.shiftBest', { n: sh.best }));
+    }
     el('div', 'card-sub', title, t('title.controls'));
     titleOn = true;
+    // nothing of the table (papers, stamps, labels) shows through or can be pressed under the title
+    cls(root, 'titleup', true);
     show(title, true);
   }
 
@@ -367,6 +419,7 @@ export function createHud(root: HTMLElement, t: Translate, h: HudHandlers): Hud 
     showTitle,
     hideTitle: () => {
       titleOn = false;
+      cls(root, 'titleup', false);
       show(title, false);
     },
   };

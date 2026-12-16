@@ -17,7 +17,7 @@ import {
   type StringTable,
 } from '@short/kit';
 import table from '../content/strings.en.json';
-import { NIGHTS, cloneRun, newRun, playNight, PLAYERS, type PlayerId, type RunState, type Verdict } from './rules';
+import { GRAVEYARD, NIGHTS, cloneRun, dailySeed, marks, newRun, newShift, playNight, playShift, PLAYERS, type PlayerId, type RunState, type Verdict } from './rules';
 import { earned, type AchievementId } from './game/achievements';
 import { saveSpec, type SaveData } from './game/save';
 import { DEMO_LAST_NIGHT, demoOver } from './game/demo';
@@ -25,13 +25,14 @@ import { REELS, reelRun } from './reels';
 import { createController, step, TIMING, type Controller, type CtlEvent, type Intent } from './game/controller';
 import { makeHands, median, playTimed, type Style } from './game/drive';
 import { createRoom } from './view/room';
-import { createHud, type InputDevice } from './ui/hud';
+import { createHud, type InputDevice, type TitleOptions } from './ui/hud';
 import { createSoundscape, defineSounds } from './view/sound';
 
 /* URL switches every game supports:
      ?seed=123   fixed seed for a new run (otherwise picked at start-up, or the saved run continues)
      ?test=1     do not start the frame loop; a test drives the game through window.__test
-     ?night=N    start a new run at night N (for testing a later night)                          */
+     ?night=N    start a new run at night N (for testing a later night)
+     ?day=YYYY-MM-DD   pretend today is this day (UTC) for the Graveyard Shift's daily seed (tests) */
 const params = new URLSearchParams(location.search);
 const testMode = params.has('test');
 const seedParam = params.has('seed') ? Number(params.get('seed')) >>> 0 : null;
@@ -40,6 +41,7 @@ const reel = selectReel(REELS, location.search);
 /** The demo cut: built with VITE_DEMO=1, or ?demo=1. */
 const demo = (import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_DEMO === '1' || params.get('demo') === '1';
 const nightParam = params.has('night') ? Math.max(1, Math.min(NIGHTS.length, Number(params.get('night')) | 0)) : null;
+const dayParam = /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') ?? '') ? params.get('day')! : null;
 
 const platform = getPlatform({ game: 'house-edge' });
 // One t() for the game's lines and the kit's pause menu (keys kit.*); the game's table may override a kit line.
@@ -89,13 +91,38 @@ let lastDevice: InputDevice = 'mouse';
 /** The finished tool stays on the table until the next round starts (tool props hide the device's subject). */
 let toolHeldAtLooks = -1;
 
+/* Two save slots: the campaign run and a Graveyard Shift. Whichever is on the table is ctl.run (the
+   same object); the other waits here. A shift never writes the campaign slot. */
+const slots: { run: RunState | null; shift: RunState | null } = { run: null, shift: null };
+/** The day's leaderboard the shift in its slot counts for, or null (practice). */
+let shiftBoard: string | null = null;
+/** The last day (UTC) whose daily shift was started: each day's shift is played once. */
+let dailyTaken: string | null = null;
+let shiftBest = 0;
+/** shiftBest when the shift on the table began (the end card says whether it was beaten). */
+let bestBefore = 0;
+/** The shift on the table has ended and been scored. */
+let settled = false;
+/** The platform took the ended shift's score. */
+let sent = false;
+
 // ---- saving: after every rules action, one write at a time
 let saving: Promise<void> = Promise.resolve();
 let dirty = false;
 function persist(): void {
   dirty = false;
   if (reel) return; // a reel never touches the player's save
-  const data: SaveData = { run: cloneRun(ctl.run), seenReveal: ctl.seenReveal, liveOdds, liveOddsUsed };
+  if (mode === 'play') slots[ctl.run.mode === 'graveyard' ? 'shift' : 'run'] = ctl.run;
+  const data: SaveData = {
+    run: slots.run && cloneRun(slots.run),
+    shift: slots.shift && cloneRun(slots.shift),
+    seenReveal: ctl.seenReveal,
+    liveOdds,
+    liveOddsUsed,
+    shiftBoard,
+    dailyTaken,
+    shiftBest,
+  };
   saving = saving.then(() => store.save(data)).catch((e) => console.warn('save failed', e));
 }
 
@@ -108,6 +135,22 @@ function checkAchievements(): void {
   }
 }
 
+/** A shift has just ended: keep the best, and send the score to the day's board (once). */
+function settleShift(): void {
+  const s = ctl.run;
+  if (s.mode !== 'graveyard' || s.phase !== 'done' || settled || reel) return;
+  settled = true;
+  dirty = true;
+  const n = marks(s);
+  shiftBest = Math.max(shiftBest, n);
+  if (shiftBoard) {
+    const run = s;
+    void platform.submitScore(shiftBoard, n).then((ok) => {
+      if (ctl.run === run) sent = ok;
+    });
+  }
+}
+
 function handle(events: CtlEvent[]): void {
   sound.events(events);
   for (const e of events) {
@@ -115,6 +158,7 @@ function handle(events: CtlEvent[]): void {
     if (e.type === 'rules') {
       dirty = true;
       checkAchievements();
+      settleShift();
     }
     if (e.type === 'phase') {
       latch.watch = true;
@@ -129,12 +173,13 @@ const hud = createHud(uiRoot, t, {
   stampUp: (v: Verdict) => void (v === 'fair' ? (dom.stampFair = false) : (dom.stampRigged = false)),
   tool: () => (pendingTool = true),
   next: () => {
-    if (ctl.run.phase === 'done') return startNew();
+    if (ctl.run.phase === 'done') return ctl.run.mode === 'graveyard' ? startShift() : startNew();
     if (demo && demoOver(ctl.run)) return;
     pendingNext = true;
   },
   wishlist: () => platform.openStorePage(),
   again: () => startNew(),
+  toTitle: () => toTitle(),
 });
 
 window.addEventListener('resize', () => room.resize());
@@ -180,7 +225,7 @@ function draw(): void {
   lastFrame = now;
   const s = ctl.run;
   const cur = s.current;
-  const budget = NIGHTS[s.night - 1]!.budget;
+  const budget = s.mode === 'graveyard' ? GRAVEYARD.candle : NIGHTS[s.night - 1]!.budget;
   room.frame({
     device: cur.device,
     gaff: cur.gaff,
@@ -199,14 +244,30 @@ function draw(): void {
     reduceFlashing: settings.get().reduceFlashing,
     dt: testMode ? 1 : dt,
   });
-  hud.update(ctl, { device: lastDevice, liveOdds, labels: room.labels(), demoOver: demo && demoOver(s) });
+  hud.update(ctl, {
+    device: lastDevice,
+    liveOdds,
+    labels: room.labels(),
+    demoOver: demo && s.mode !== 'graveyard' && demoOver(s),
+    shift: s.mode === 'graveyard' ? { day: shiftBoard ? shiftBoard.slice(BOARD.length) : null, best: bestBefore, sent } : undefined,
+  });
   sound.room(mode !== 'title', s.wick / budget, s.wick > 0);
 }
 
 const loop = createLoop(() => update(), draw);
 
-// ---- title, pause, new run
+// ---- title, pause, new run, the shift
 function begin(run: RunState, seen: boolean): void {
+  if (run.mode === 'graveyard') {
+    slots.shift = run;
+    bestBefore = shiftBest;
+    settled = run.phase === 'done';
+    sent = false;
+  } else {
+    slots.run = run;
+    // the live-odds aid left on from a shift counts against this run's "without live odds"
+    if (liveOdds) liveOddsUsed = true;
+  }
   ctl = createController(run, seen);
   mode = 'play';
   latch.watch = latch.stamp = true;
@@ -218,19 +279,83 @@ function startNew(): void {
   const seed = seedParam ?? ((Date.now() ^ (performance.now() * 1000)) >>> 0);
   begin(newRun(seed, nightParam ? { night: nightParam } : {}), ctl.seenReveal);
 }
+
+/** Leaderboard names are BOARD + the day, e.g. graveyard-2026-12-15. */
+const BOARD = 'graveyard-';
+/** Today as YYYY-MM-DD in UTC, so the whole world shares one day's tables and one board. */
+function today(): string {
+  if (dayParam) return dayParam;
+  const d = new Date();
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+/**
+ * A new Graveyard Shift. The day's first is the daily shift (the day's seed, scored on the day's
+ * board); any later one that day is practice with a seed of its own, so nobody can replay the day's
+ * tables to climb the board. `seed` (tests) or ?seed= gives a practice shift on that seed.
+ */
+function startShift(seed?: number): void {
+  const day = today();
+  shiftBoard = null;
+  let s: number;
+  if (seed !== undefined) s = seed;
+  else if (seedParam !== null) s = seedParam;
+  else if (dailyTaken !== day) {
+    const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+    s = dailySeed(y, m, d);
+    shiftBoard = BOARD + day;
+    dailyTaken = day;
+  } else s = (Date.now() ^ (performance.now() * 1000)) >>> 0;
+  begin(newShift(s), ctl.seenReveal);
+}
+function resumeShift(): void {
+  if (slots.shift && slots.shift.phase !== 'done') begin(slots.shift, ctl.seenReveal);
+  else startShift();
+}
+/** The campaign run that "Continue" would pick up (the demo never continues past its last night). */
+function savedRun(): RunState | null {
+  const r = slots.run;
+  return r && r.phase !== 'done' && !(demo && r.night > DEMO_LAST_NIGHT) ? r : null;
+}
+function titleOptions(): TitleOptions {
+  const saved = savedRun();
+  const shift = slots.shift && slots.shift.phase !== 'done' ? slots.shift : null;
+  return {
+    canContinue: !!saved && seedParam === null && nightParam === null,
+    night: saved?.night ?? 1,
+    onBegin: startNew,
+    onContinue: () => begin(saved!, ctl.seenReveal),
+    // the demo cut is Nights 1 to 3 only
+    shift: demo ? undefined : { resume: shift ? marks(shift) : null, best: shiftBest, onShift: resumeShift },
+  };
+}
+function toTitle(): void {
+  if (mode === 'play') persist();
+  mode = 'title';
+  dom.stampFair = dom.stampRigged = false;
+  hud.showTitle(titleOptions());
+}
 /* The pause and settings menu is the kit's: Escape, the pad's Start, the round button top-right (the way in on
    a phone), or hiding the page opens it. While it is open the rules stop; drawing goes on. House Edge adds two
    rows: the live-odds aid (spec section 9) and starting over, which asks twice because it loses the run. */
 const liveRow = { label: '', action: () => toggleLive() };
+const titleRow = {
+  label: '',
+  action: () => {
+    menu.close();
+    toTitle();
+  },
+};
 let newArmed = false;
 const newRow = { label: '', action: () => askNew() };
 function labelRows(): void {
   liveRow.label = t(liveOdds ? 'pause.liveOn' : 'pause.liveOff');
+  titleRow.label = t('pause.toTitle');
   newRow.label = t(newArmed ? 'pause.newRunSure' : 'pause.newRun');
 }
 function toggleLive(): void {
   liveOdds = !liveOdds;
-  if (liveOdds) liveOddsUsed = true;
+  // a shift has no "without live odds"; the campaign's flag is set when the campaign resumes
+  if (liveOdds && ctl.run.mode !== 'graveyard') liveOddsUsed = true;
   labelRows();
   persist();
 }
@@ -253,7 +378,7 @@ const menu = mountPauseMenu({
   platform,
   audio,
   input,
-  extra: [liveRow, newRow],
+  extra: [liveRow, newRow, titleRow],
   button: !reel,
   onPause: (p) => {
     paused = p;
@@ -312,6 +437,10 @@ const hook = {
       demo,
       demoOver: demo && demoOver(s),
       achievements: [...unlocked],
+      runMode: s.mode ?? 'campaign',
+      marks: marks(s),
+      shift: { board: shiftBoard, dailyTaken, best: shiftBest, bestBefore, settled, sent, saved: slots.shift ? marks(slots.shift) : null },
+      campaignSaved: slots.run ? { night: slots.run.night, caseIndex: slots.run.caseIndex, phase: slots.run.phase } : null,
     };
   },
   state(): RunState {
@@ -324,12 +453,31 @@ const hook = {
   players(): string[] {
     return PLAYERS.map((p) => p.id);
   },
-  /** Plays the rest of the current night instantly through the rules with a simulated player. Returns its log. */
+  /** Start a Graveyard Shift as its title button does (the day's shift, else practice); `seed` forces a practice shift on it. */
+  startShift(seed?: number): void {
+    startShift(seed);
+  },
+  /** The title button's other half: back to the shift in its slot. */
+  resumeShift(): void {
+    resumeShift();
+  },
+  /** Back to the title screen, as the pause menu's row does. */
+  toTitle(): void {
+    toTitle();
+    draw();
+  },
+  /** The title screen's buttons, as shown. */
+  titleButtons(): string[] {
+    return [...document.querySelectorAll<HTMLElement>('.overlay.title button')].map((b) => b.textContent ?? '');
+  },
+  /** Plays the rest of the current night (or the whole shift) instantly through the rules with a simulated player. Returns its log. */
   play(policy: PlayerId, seed = 1) {
     if (mode === 'title') startNew();
-    const log = playNight(ctl.run, policy, makeRng(seedFrom(seed, 'hands', policy)));
+    const rng = makeRng(seedFrom(seed, 'hands', policy));
+    const log = ctl.run.mode === 'graveyard' ? playShift(ctl.run, policy, rng) : playNight(ctl.run, policy, rng);
     ctl = createController(ctl.run, ctl.seenReveal);
     checkAchievements();
+    settleShift();
     persist();
     draw();
     return log;
@@ -398,9 +546,14 @@ async function boot(): Promise<void> {
   const { data } = await store.load();
   liveOdds = data.liveOdds;
   liveOddsUsed = data.liveOddsUsed;
+  slots.run = data.run;
+  slots.shift = data.shift;
+  shiftBoard = data.shiftBoard;
+  dailyTaken = data.dailyTaken;
+  shiftBest = data.shiftBest;
   labelRows();
   // the demo never continues a run from beyond its last night (a save from the full game)
-  const saved = data.run && data.run.phase !== 'done' && !(demo && data.run.night > DEMO_LAST_NIGHT) ? data.run : null;
+  const saved = savedRun();
   if (testMode) {
     if (seedParam !== null || !saved) startNew();
     else begin(saved, data.seenReveal);
@@ -409,12 +562,7 @@ async function boot(): Promise<void> {
   }
   if (seedParam !== null || nightParam !== null) ctl = createController(newRun(seedParam ?? 1, nightParam ? { night: nightParam } : {}), data.seenReveal);
   else if (saved) ctl = createController(cloneRun(saved), data.seenReveal);
-  hud.showTitle({
-    canContinue: !!saved && seedParam === null && nightParam === null,
-    night: saved?.night ?? 1,
-    onBegin: startNew,
-    onContinue: () => begin(cloneRun(saved!), data.seenReveal),
-  });
+  hud.showTitle(titleOptions());
   loop.start();
 }
 void boot();

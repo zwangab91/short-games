@@ -8,6 +8,7 @@ watch rounds, may use one tool, then stamps FAIR or RIGGED. This script answers:
   2. How many rounds does a careful player need for 90% / 95% accuracy? (Wald SPRT, checked by simulation)
   3. How accurate is "watch N and go with what you saw" for small N?    (exact)
   4. Over the 8-night campaign, how do nine kinds of player do?         (simulation)
+  5. Graveyard Shift: which candle and top-up give the targets?          (simulation)
 
 Run:  python3 balance.py            (prints tables; writes balance.json next to this file)
       python3 balance.py --check    (also asserts the design targets; non-zero exit on failure)
@@ -185,6 +186,85 @@ def run_campaign(rng, strat, budgets, tool_table):
             if restarts >= MAX_RESTARTS: return wrong, spent, restarts
     return wrong, spent, restarts
 
+# ------------------------------------------------------------------ Graveyard Shift (milestone B5)
+# Endless: one candle, topped up after each correct stamp (never past its full height); cases drawn
+# from every device, the subtle gaff more likely as the shift goes on; varied tips; no restarts.
+# Score = cases cleared (correct stamps). Targets (spec section 10): the careful player's expected
+# run is 15 to 25 cases, the hasty player's under 8.
+# With the campaign's five fingers no candle rule can do it: the hasty player errs about 22 times in
+# 100 whatever the light, so five fingers last about 16 cases. The shift is worked with the two
+# fingers the House sews back on a restart (GY_FINGERS); the grid below then picks the candle.
+GY_FINGERS = 2
+GY_RAMP = 20                      # by case 20 every gaff is the subtle one
+GY_PRIORS = [0.25, 0.5, 0.5, 0.75]  # the tip on each table: 1 in 4, 1 in 2 (twice as often), 3 in 4
+GY_GRID = [(c, t) for c in (120, 150, 180) for t in (30, 40, 50)]
+GY_RESERVE = 2                    # players spend at most 1/GY_RESERVE of what is left on one case
+GY_MAX_CASES = 400
+
+def gy_case(rng, k):
+    prop = rng.choice(list(PROPS))
+    gaffs = list(PROPS[prop][2])
+    gaff = gaffs[1] if rng.random() < min(1.0, k / GY_RAMP) else gaffs[0]
+    return prop, gaff, rng.choice(GY_PRIORS)
+
+def gy_run(rng, strat, candle, topup, tool_table):
+    """One shift. Returns (score, cases played, stamps in the dark)."""
+    wick = candle; fingers = GY_FINGERS; score = 0; k = 0; dark = 0
+    while fingers > 0 and k < GY_MAX_CASES:
+        prop, gaff, prior = gy_case(rng, k)
+        if wick <= 0:
+            ok = rng.random() < 0.5; sp = 0; dark += 1
+        else:
+            s = strat
+            if strat[0] == "bayes":
+                s = ("bayes", strat[1], min(strat[2], max(0, wick // GY_RESERVE)), strat[3] and tool_table[(prop, gaff)])
+            ok, sp = play_case(rng, prop, gaff, prior, s, wick)
+        wick -= sp
+        if ok: score += 1; wick = min(candle, wick + topup)
+        else: fingers -= 1
+        k += 1
+    return score, k, dark
+
+def gy_mean(rng, strat, candle, topup, tool_table, T):
+    sc = [gy_run(rng, strat, candle, topup, tool_table)[0] for _ in range(T)]
+    sc.sort()
+    return sum(sc) / T, sc[T // 2]
+
+def graveyard(rng, tool_table, out):
+    careful = STRATS["careful (stops at 95% sure, uses tools)"]
+    steady = STRATS["steady (stops at 90% sure, uses tools)"]
+    hasty = STRATS["hasty (stops at 75% sure)"]
+    print(f"\n## 4. Graveyard Shift: choosing the candle ({GY_FINGERS} fingers, no restarts; mean cases cleared)\n")
+    print("| Candle | Top-up per correct stamp | Careful | Steady | Hasty | Pick? |")
+    print("|---|---|---|---|---|---|")
+    rows = []
+    for candle, topup in GY_GRID:
+        c = gy_mean(rng, careful, candle, topup, tool_table, 800)[0]
+        st = gy_mean(rng, steady, candle, topup, tool_table, 800)[0]
+        h = gy_mean(rng, hasty, candle, topup, tool_table, 800)[0]
+        rows.append((candle, topup, c, st, h))
+    ok = [r for r in rows if 15 <= r[2] <= 25 and r[4] < 8 and r[2] - r[3] >= 1]
+    pick = min(ok, key=lambda r: abs(r[2] - 20)) if ok else None
+    for r in rows:
+        print(f"| {r[0]} | {r[1]} | {r[2]:.1f} | {r[3]:.1f} | {r[4]:.1f} | {'**chosen**' if r is pick else ''} |")
+    print("\nChosen: careful closest to 20, careful at least one case ahead of steady, hasty under 8.")
+    if pick is None:
+        out["graveyard"] = None
+        return
+    candle, topup = pick[0], pick[1]
+    print(f"\n## 5. Graveyard Shift with a candle of {candle}, +{topup} per correct stamp (3,000 shifts each)\n")
+    print("| Player | Cases cleared (mean) | Median | Stamps in the dark per shift |")
+    print("|---|---|---|---|")
+    players = {}
+    for name, strat in STRATS.items():
+        T = 3000
+        runs = [gy_run(rng, strat, candle, topup, tool_table) for _ in range(T)]
+        sc = sorted(r[0] for r in runs)
+        players[name] = dict(mean=sum(sc) / T, median=sc[T // 2], dark=sum(r[2] for r in runs) / T)
+        print(f"| {name} | {players[name]['mean']:.1f} | {players[name]['median']} | {players[name]['dark']:.1f} |")
+    out["graveyard"] = dict(fingers=GY_FINGERS, ramp=GY_RAMP, priors=GY_PRIORS, reserve=GY_RESERVE, candle=candle, topup=topup,
+                            grid=[dict(candle=r[0], topup=r[1], careful=r[2], steady=r[3], hasty=r[4]) for r in rows], players=players)
+
 def main():
     check = "--check" in sys.argv
     out = {"rules": dict(watch_cost=WATCH_COST, fingers=FINGERS, restart_fingers=RESTART_FINGERS), "props": [], "campaign": {}, "strategies": {}}
@@ -242,6 +322,7 @@ def main():
                 errs += w; n += len(cases); first_pass += sp
         print(f"| {name} | {100 * errs / n:.0f} | {tr / T:.1f} | {clean / T:.0%} | {first_pass / 1500:.0f} | {sum(budgets)} |")
         out["strategies"][name] = dict(wrong_per_100=100 * errs / n, restarts=tr / T, clean=clean / T, wick=first_pass / 1500)
+    graveyard(random.Random(20261216), tool_table, out)
     json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "balance.json"), "w"), indent=1)
 
     if check:
@@ -250,6 +331,11 @@ def main():
         assert st["steady, never uses tools"]["clean"] < st["steady (stops at 90% sure, uses tools)"]["clean"], "tools should matter"
         assert st["watches 5 and decides"]["clean"] <= 0.10, "five looks should rarely be enough"
         assert st["always stamps RIGGED"]["restarts"] >= 4 and st["always stamps FAIR"]["restarts"] >= 4, "no free lunch"
+        gy = out["graveyard"]
+        assert gy is not None, "no candle in the Graveyard Shift grid meets the targets"
+        gp = gy["players"]
+        assert 15 <= gp["careful (stops at 95% sure, uses tools)"]["mean"] <= 25, "Graveyard: careful should clear 15 to 25 cases"
+        assert gp["hasty (stops at 75% sure)"]["mean"] < 8, "Graveyard: hasty should clear under 8"
         print("\ntargets hold")
 
 if __name__ == "__main__":

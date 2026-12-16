@@ -44,4 +44,34 @@
 | always stamps RIGGED | 54 | 25.6 | 0% | 0 | 1125 |
 | always stamps FAIR | 45 | 10.7 | 0% | 0 | 1125 |
 
+## 4. Graveyard Shift: choosing the candle (2 fingers, no restarts; mean cases cleared)
+
+| Candle | Top-up per correct stamp | Careful | Steady | Hasty | Pick? |
+|---|---|---|---|---|---|
+| 120 | 30 | 19.1 | 18.2 | 6.5 |  |
+| 120 | 40 | 20.7 | 18.3 | 6.3 | **chosen** |
+| 120 | 50 | 20.9 | 18.2 | 6.1 |  |
+| 150 | 30 | 20.8 | 19.8 | 6.6 |  |
+| 150 | 40 | 23.1 | 20.3 | 6.4 |  |
+| 150 | 50 | 23.6 | 20.1 | 6.2 |  |
+| 180 | 30 | 21.3 | 19.9 | 6.6 |  |
+| 180 | 40 | 22.4 | 19.6 | 6.6 |  |
+| 180 | 50 | 24.2 | 19.2 | 6.8 |  |
+
+Chosen: careful closest to 20, careful at least one case ahead of steady, hasty under 8.
+
+## 5. Graveyard Shift with a candle of 120, +40 per correct stamp (3,000 shifts each)
+
+| Player | Cases cleared (mean) | Median | Stamps in the dark per shift |
+|---|---|---|---|
+| careful (stops at 95% sure, uses tools) | 20.4 | 18 | 0.0 |
+| steady (stops at 90% sure, uses tools) | 18.1 | 16 | 0.0 |
+| steady, never uses tools | 13.5 | 12 | 0.0 |
+| hasty (stops at 75% sure) | 6.5 | 5 | 0.0 |
+| watches 10 and decides | 5.0 | 4 | 0.0 |
+| watches 5 and decides | 3.8 | 3 | 0.0 |
+| accuses on a streak of 3 (12 looks) | 3.0 | 2 | 0.0 |
+| always stamps RIGGED | 2.1 | 2 | 0.0 |
+| always stamps FAIR | 2.0 | 1 | 0.0 |
+
 targets hold

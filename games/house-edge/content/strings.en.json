@@ -248,6 +248,36 @@
     "by": "ai-draft",
     "note": "Achievement description."
   },
+  "ach.SHIFT_10.name": {
+    "text": "Night watchman",
+    "by": "ai-draft",
+    "note": "Achievement name."
+  },
+  "ach.SHIFT_10.desc": {
+    "text": "Clear 10 tables in one Graveyard Shift.",
+    "by": "ai-draft",
+    "note": "Achievement description."
+  },
+  "ach.SHIFT_25.name": {
+    "text": "Regular at the tables",
+    "by": "ai-draft",
+    "note": "Achievement name."
+  },
+  "ach.SHIFT_25.desc": {
+    "text": "Clear 25 tables in one Graveyard Shift.",
+    "by": "ai-draft",
+    "note": "Achievement description."
+  },
+  "ach.SHIFT_50.name": {
+    "text": "The House's own",
+    "by": "ai-draft",
+    "note": "Achievement name."
+  },
+  "ach.SHIFT_50.desc": {
+    "text": "Clear 50 tables in one Graveyard Shift.",
+    "by": "ai-draft",
+    "note": "Achievement description."
+  },
   "demo.end.kicker": {
     "text": "End of the demo",
     "by": "ai-draft",
@@ -843,5 +873,86 @@
   "pause.newRunSure": {
     "text": "Start over? This run is lost. Choose again to confirm.",
     "by": "ai-draft"
+  },
+  "title.shift": {
+    "text": "Graveyard Shift",
+    "by": "ai-draft",
+    "note": "Title button: the endless mode."
+  },
+  "title.shiftResume": {
+    "text": "Back to the shift: {n} cleared",
+    "by": "ai-draft",
+    "note": "Title button while a shift is in progress. {n} is tables cleared so far."
+  },
+  "title.shiftBest": {
+    "text": "Best shift so far: {n}",
+    "by": "ai-draft",
+    "note": "Under the title buttons once a shift has been played. {n} is tables cleared."
+  },
+  "shift.kicker.daily": {
+    "text": "Graveyard Shift · {date}",
+    "by": "ai-draft",
+    "note": "Shift card kicker. {date} is the day, YYYY-MM-DD (UTC), the same tables for everyone."
+  },
+  "shift.kicker.practice": {
+    "text": "Graveyard Shift · practice",
+    "by": "ai-draft",
+    "note": "Shift card kicker for any shift after the day's first."
+  },
+  "shift.title": {
+    "text": "The graveyard shift",
+    "by": "ai-draft"
+  },
+  "shift.body": {
+    "text": "Every kind of table, one after another, until your hands give out. Each right stamp feeds the candle {topup} wick. Nothing is sewn back tonight.",
+    "by": "ai-draft",
+    "note": "{topup} is the wick added per correct stamp."
+  },
+  "shift.sub.daily": {
+    "text": "{fingers} fingers. One candle of {wick} wick. Everyone sits at today's tables.",
+    "by": "ai-draft"
+  },
+  "shift.sub.practice": {
+    "text": "{fingers} fingers. One candle of {wick} wick. Today's shift is played; this one is not scored.",
+    "by": "ai-draft"
+  },
+  "hud.shift": {
+    "text": "Graveyard Shift · table {case}",
+    "by": "ai-draft",
+    "note": "Status line during a shift."
+  },
+  "shift.done.title": {
+    "text": "Tables cleared: {n}",
+    "by": "ai-draft"
+  },
+  "shift.done.body": {
+    "text": "The man across the table pinches out the candle. Your last finger stays with the House.",
+    "by": "ai-draft"
+  },
+  "shift.done.best": {
+    "text": "Best shift so far: {best}",
+    "by": "ai-draft"
+  },
+  "shift.done.newBest": {
+    "text": "Your best shift yet.",
+    "by": "ai-draft"
+  },
+  "shift.done.board": {
+    "text": "Sent to today's board.",
+    "by": "ai-draft",
+    "note": "Shown only when the platform accepted the score (Steam leaderboards; the web build has none)."
+  },
+  "shift.again": {
+    "text": "Another shift",
+    "by": "ai-draft"
+  },
+  "shift.toTitle": {
+    "text": "Back to the title",
+    "by": "ai-draft"
+  },
+  "pause.toTitle": {
+    "text": "To the title",
+    "by": "ai-draft",
+    "note": "Pause menu row. The run and any shift stay saved."
   }
 }

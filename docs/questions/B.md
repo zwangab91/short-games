@@ -20,3 +20,23 @@ Each question has the default taken tonight and what changes if you answer diffe
 7. **Which two endings.** Default: split on whether the House ever had to sew fingers back on (any night
    restart in the run). Alternatives: split on fingers left at the end, or on how many marks were
    struck. Changes: one condition in `src/ui/hud.ts` and four strings.
+8. **Graveyard Shift fingers.** The spec's targets for the endless mode are: the careful player clears
+   15 to 25 cases, the hasty player under 8. No candle rule can meet the second with the campaign's
+   five fingers. The hasty player errs about 22 times in 100 whatever the light, so five fingers last
+   about 16 cases (the grid is in `spikes/house-edge-balance/REPORT.md`, section 4).
+   Default: the shift is worked with the two fingers the House sews back on a restart. The script then
+   picks a candle of 120 wick, topped up by 40 after each correct stamp: careful 20.4, steady 18.1,
+   hasty 6.5. Changes: if you want five fingers, the hasty target has to move to about 16, and
+   `GY_FINGERS` and the grid in `balance.py` change with it.
+9. **Graveyard Shift's daily board.** Defaults taken:
+   - the day is the UTC date, so everyone shares one day's tables and one board;
+   - a player's first shift of the day is the one on the board, and any later shift that day is
+     practice on a fresh seed, so nobody can replay the day's tables once they know which were
+     crooked;
+   - the live-odds aid is allowed on the board, as an accessibility option.
+
+   Changes:
+   - local dates instead of UTC: one function in `src/main.ts`;
+   - unlimited tries: drop the `dailyTaken` check;
+   - live odds off the board: skip `submitScore` when the aid was on during the shift, and add a line
+     on the end card.

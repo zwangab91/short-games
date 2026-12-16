@@ -10,9 +10,12 @@
      looks    draw i is round i: a hit when u < the table's true rate
      tool     one draw: positive when u < catches (rigged) or criesWolf (fair)
      cosmetic fork(i) for round i: which face, card, pocket; always consistent with the hit
-     jar      the 10,000-round reveal                                                         */
+     jar      the 10,000-round reveal
+   A Graveyard Shift (mode 'graveyard', ./graveyard.ts) uses seedFrom(seed, 'graveyard', 'case', k)
+   for case k instead, with the same forks; its table is drawn from a separate 'table' fork.     */
 import { makeRng, seedFrom, type Rng } from '@short/kit';
 import { caseSpec, nightSpec, NIGHT_COUNT } from './campaign';
+import { GRAVEYARD, shiftCase, shiftCaseSeed } from './graveyard';
 import { DEVICES, hitRate, p, RESTART_FINGERS, START_FINGERS, toolRate, WATCH_COST, type DeviceId, type Rate } from './props';
 
 export type Verdict = 'fair' | 'rigged';
@@ -47,6 +50,8 @@ export interface LogEntry {
 }
 
 export interface RunState {
+  /** Absent for the campaign. 'graveyard': the endless shift (one candle, no restarts, no nights). */
+  mode?: 'graveyard';
   seed: number;
   night: number;
   attempt: number;
@@ -78,8 +83,8 @@ export interface NewRunOptions {
   fingers?: number;
 }
 
-function freshCase(night: number, caseIndex: number): CaseState {
-  const k = caseSpec(night, caseIndex);
+function freshCase(s: Pick<RunState, 'mode' | 'seed' | 'night'>, caseIndex: number): CaseState {
+  const k = s.mode === 'graveyard' ? { ...shiftCase(s.seed, caseIndex), toolAllowed: true } : caseSpec(s.night, caseIndex);
   return {
     device: k.device,
     gaff: k.gaff,
@@ -104,13 +109,37 @@ export function newRun(seed: number, opts: NewRunOptions = {}): RunState {
     wick: nightSpec(night).budget,
     fingers: opts.fingers ?? START_FINGERS,
     restarts: 0,
-    current: freshCase(night, 0),
+    current: freshCase({ seed: seed >>> 0, night }, 0),
     log: [],
   };
 }
 
+/**
+ * A Graveyard Shift: one candle of GRAVEYARD.candle, topped up by GRAVEYARD.topup after each correct
+ * stamp, GRAVEYARD.fingers fingers and no restarts. It opens on its card ('nightIntro'), plays case
+ * after case, and is 'done' once the last finger goes. `night` stays 1 and means nothing here.
+ */
+export function newShift(seed: number): RunState {
+  const s: RunState = {
+    mode: 'graveyard',
+    seed: seed >>> 0,
+    night: 1,
+    attempt: 0,
+    caseIndex: 0,
+    phase: 'nightIntro',
+    wick: GRAVEYARD.candle,
+    fingers: GRAVEYARD.fingers,
+    restarts: 0,
+    current: undefined as unknown as CaseState,
+    log: [],
+  };
+  s.current = freshCase(s, 0);
+  return s;
+}
+
 /** Seed of the current case's generator. */
 export function caseSeed(s: RunState): number {
+  if (s.mode === 'graveyard') return shiftCaseSeed(s.seed, s.caseIndex);
   return seedFrom(s.seed, 'night', s.night, 'attempt', s.attempt, 'case', s.caseIndex);
 }
 
@@ -230,7 +259,7 @@ export function legal(s: RunState): { look: boolean; tool: boolean; stamp: boole
 
 function enterCase(s: RunState, caseIndex: number): void {
   s.caseIndex = caseIndex;
-  s.current = freshCase(s.night, caseIndex);
+  s.current = freshCase(s, caseIndex);
 }
 
 /** Applies one action. Mutates state. An illegal action (a look with no wick, a second tool use) returns []. */
@@ -282,6 +311,9 @@ export function apply(s: RunState, action: Action): RunEvent[] {
       if (!correct) {
         s.fingers -= 1;
         ev.push({ type: 'fingerLost', left: s.fingers });
+      } else if (s.mode === 'graveyard') {
+        // the shift's candle is topped up after each correct stamp, never past its full height
+        s.wick = Math.min(GRAVEYARD.candle, s.wick + GRAVEYARD.topup);
       }
       return ev;
     }
@@ -292,6 +324,16 @@ export function apply(s: RunState, action: Action): RunEvent[] {
           s.phase = 'case';
           return [];
         case 'reveal': {
+          if (s.mode === 'graveyard') {
+            // no restarts: the shift ends with the last finger
+            if (s.fingers <= 0) {
+              s.phase = 'done';
+              return [{ type: 'done' }];
+            }
+            enterCase(s, s.caseIndex + 1);
+            s.phase = 'case';
+            return [];
+          }
           if (s.fingers <= 0) {
             // Rule 7: the night restarts from its first case with two fingers, a full candle and new truths.
             s.attempt += 1;
@@ -352,6 +394,7 @@ export function isRunState(x: unknown): x is RunState {
   if (!x || typeof x !== 'object') return false;
   const s = x as Partial<RunState>;
   return (
+    (s.mode === undefined || s.mode === 'graveyard') &&
     typeof s.seed === 'number' &&
     typeof s.night === 'number' &&
     s.night >= 1 &&
